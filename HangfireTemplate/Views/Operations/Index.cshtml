@@ -1,0 +1,202 @@
+@{
+    ViewBag.Title = "Service & Job Operations";
+}
+
+<section class="card" style="margin-bottom:16px;">
+    <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+        <div>
+            <div class="card-title">Unified Service &amp; Job Management</div>
+            <div class="card-subtitle">All Hangfire workloads — Business Timezone: <strong id="opsTz">-</strong></div>
+        </div>
+        <div style="display:flex;gap:8px;">
+            <a href="@Url.Action("Index", "Config")#migratedModulesCard" class="btn btn-sm">Module Settings</a>
+            <button type="button" class="btn btn-primary btn-sm" id="btnOpsRefresh">Refresh</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="saas-table">
+            <thead>
+                <tr>
+                    <th>Module</th>
+                    <th>Mode / Schedule</th>
+                    <th>Status</th>
+                    <th>Tenant</th>
+                    <th>Workers</th>
+                    <th>Counts (OK / Fail / Unc)</th>
+                    <th>Last Start (UTC)</th>
+                    <th>Last Success (UTC)</th>
+                    <th>Last Error</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="opsModulesBody">
+                <tr><td colspan="9" style="color:var(--text-muted);">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+        <div>
+            <div class="card-title">Execution History</div>
+            <div class="card-subtitle">Job and document-level results, SAP DocEntry/DocNum, duration, and recovery status.</div>
+        </div>
+    </div>
+    <div style="padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--border,#e5e7eb);">
+        <select id="fMod" class="select" style="width:160px;">
+            <option value="">All Modules</option>
+            <option value="ATTENDANCE">Attendance</option>
+            <option value="CLOSE_PO">Close PO</option>
+            <option value="CLOSE_PR">Close PR</option>
+            <option value="CLOSE_STR">Close STR</option>
+            <option value="BULK_PRICE">Bulk Price</option>
+            <option value="MRP">MRP</option>
+            <option value="LS_POS_INV">LS POS Invoice</option>
+            <option value="LS_POS_CRN">LS POS Credit Note</option>
+        </select>
+        <select id="fSts" class="select" style="width:140px;">
+            <option value="">All Statuses</option>
+            <option value="OK">OK</option>
+            <option value="FAILED">FAILED</option>
+            <option value="UNCERTAIN">UNCERTAIN</option>
+            <option value="DUPLICATE">DUPLICATE</option>
+            <option value="RECOVERED">RECOVERED</option>
+            <option value="SKIPPED">SKIPPED</option>
+        </select>
+        <input id="fTenant" type="text" class="input" placeholder="Tenant..." style="width:110px;" />
+        <input id="fCompany" type="text" class="input" placeholder="Company..." style="width:120px;" />
+        <input id="fJob" type="text" class="input" placeholder="Job ID..." style="width:120px;" />
+        <input id="fExecId" type="text" class="input" placeholder="Exec ID..." style="width:120px;" />
+        <input id="fDocType" type="text" class="input" placeholder="Doc Type..." style="width:100px;" />
+        <input id="fDocNo" type="text" class="input" placeholder="Document No..." style="width:130px;" />
+        <input id="fErr" type="text" class="input" placeholder="Error text..." style="width:130px;" />
+        <input id="fFrom" type="date" class="input" title="From date" style="width:140px;" />
+        <input id="fTo" type="date" class="input" title="To date" style="width:140px;" />
+        <button type="button" class="btn btn-sm" id="btnFilterHist">Filter</button>
+    </div>
+    <div class="table-wrap" style="max-height:420px;overflow:auto;">
+        <table class="saas-table">
+            <thead>
+                <tr>
+                    <th>Kind</th>
+                    <th>Module</th>
+                    <th>Tenant / Company</th>
+                    <th>Doc Type</th>
+                    <th>Doc No</th>
+                    <th>Status</th>
+                    <th>Duration</th>
+                    <th>SAP DocEntry</th>
+                    <th>Error / Recovery</th>
+                </tr>
+            </thead>
+            <tbody id="opsHistBody">
+                <tr><td colspan="9" style="color:var(--text-muted);">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@section scripts {
+<script>
+(function () {
+    function fmt(dt) { return dt ? String(dt).replace('T', ' ').slice(0, 19) : '-'; }
+    async function loadStatus() {
+        const res = await SaasUI.apiGet('@Url.Action("Status", "Operations")');
+        if (!res || !res.ok) return;
+        document.getElementById('opsTz').textContent = res.businessTimeZoneId || '-';
+        const rows = res.modules || [];
+        document.getElementById('opsModulesBody').innerHTML = rows.map(function (m) {
+            var badge = m.paused ? '<span class="badge badge-warning">Paused</span>'
+                : (!m.enabled ? '<span class="badge badge-neutral">Disabled</span>'
+                : (m.running ? '<span class="badge badge-primary">Running</span>' : '<span class="badge badge-success">Ready</span>'));
+            var toggleBtn = m.paused
+                ? '<button type="button" class="btn btn-xs btn-success ops-resume" data-k="' + SaasUI.esc(m.moduleKey) + '">Resume</button>'
+                : '<button type="button" class="btn btn-xs btn-warning ops-pause" data-k="' + SaasUI.esc(m.moduleKey) + '">Pause</button>';
+            var reconBtn = (m.moduleKey === 'LS_POS_INV' || m.moduleKey === 'LS_POS_CRN')
+                ? ' <button type="button" class="btn btn-xs ops-recon" data-k="' + SaasUI.esc(m.moduleKey) + '">Reconcile</button>'
+                : '';
+            var countsHtml = (m.totalProcessed !== undefined)
+                ? '<span style="color:var(--success,#16a34a);">' + (m.successCount || 0) + '</span> / <span style="color:var(--danger,#dc2626);">' + (m.failedCount || 0) + '</span> / <span style="color:var(--warning,#d97706);">' + (m.uncertainCount || 0) + '</span>'
+                : '-';
+            return '<tr>'
+                + '<td><strong>' + SaasUI.esc(m.displayName) + '</strong></td>'
+                + '<td style="font-size:12px;">' + SaasUI.esc(m.mode) + ' · ' + SaasUI.esc(m.schedule) + '</td>'
+                + '<td>' + badge + '</td>'
+                + '<td class="mono">' + SaasUI.esc(m.tenantId) + '</td>'
+                + '<td class="mono">' + m.activeWorkers + ' / ' + m.configuredWorkers + '</td>'
+                + '<td class="mono" style="font-size:12px;">' + countsHtml + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(fmt(m.lastStartUtc)) + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(fmt(m.lastSuccessUtc)) + '</td>'
+                + '<td style="color:var(--danger);font-size:11px;max-width:220px;">' + SaasUI.esc(m.lastError || '-') + '</td>'
+                + '<td style="white-space:nowrap;">' + toggleBtn + ' <button type="button" class="btn btn-xs btn-primary ops-run" data-k="' + SaasUI.esc(m.moduleKey) + '">Run Now</button>' + reconBtn + '</td>'
+                + '</tr>';
+        }).join('');
+
+        Array.prototype.forEach.call(document.querySelectorAll('.ops-pause'), function (b) {
+            b.addEventListener('click', async function () {
+                const r = await SaasUI.apiPost('@Url.Action("PauseModule", "Operations")', { moduleKey: b.getAttribute('data-k') });
+                SaasUI.toast(r.message || 'Paused', r.ok ? 'success' : 'danger');
+                loadStatus();
+            });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('.ops-resume'), function (b) {
+            b.addEventListener('click', async function () {
+                const r = await SaasUI.apiPost('@Url.Action("ResumeModule", "Operations")', { moduleKey: b.getAttribute('data-k') });
+                SaasUI.toast(r.message || 'Resumed', r.ok ? 'success' : 'danger');
+                loadStatus();
+            });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('.ops-run'), function (b) {
+            b.addEventListener('click', async function () {
+                const r = await SaasUI.apiPost('@Url.Action("RunNow", "Operations")', { moduleKey: b.getAttribute('data-k') });
+                SaasUI.toast(r.message || 'Enqueued', r.ok ? 'success' : 'danger');
+                setTimeout(function () { loadStatus(); loadHistory(); }, 1000);
+            });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('.ops-recon'), function (b) {
+            b.addEventListener('click', async function () {
+                const r = await SaasUI.apiPost('@Url.Action("ReconcileUncertain", "Operations")', { moduleKey: b.getAttribute('data-k') });
+                SaasUI.toast(r.message || 'Done', r.ok ? 'success' : 'danger');
+                loadStatus(); loadHistory();
+            });
+        });
+    }
+
+    async function loadHistory() {
+        var qs = 'module=' + encodeURIComponent(document.getElementById('fMod').value)
+            + '&status=' + encodeURIComponent(document.getElementById('fSts').value)
+            + '&tenant=' + encodeURIComponent(document.getElementById('fTenant').value.trim())
+            + '&company=' + encodeURIComponent(document.getElementById('fCompany').value.trim())
+            + '&job=' + encodeURIComponent(document.getElementById('fJob').value.trim())
+            + '&executionId=' + encodeURIComponent(document.getElementById('fExecId').value.trim())
+            + '&docType=' + encodeURIComponent(document.getElementById('fDocType').value.trim())
+            + '&docNumber=' + encodeURIComponent(document.getElementById('fDocNo').value.trim())
+            + '&errorContains=' + encodeURIComponent(document.getElementById('fErr').value.trim())
+            + '&fromDate=' + encodeURIComponent(document.getElementById('fFrom').value)
+            + '&toDate=' + encodeURIComponent(document.getElementById('fTo').value);
+        const res = await SaasUI.apiGet('@Url.Action("History", "Operations")?' + qs);
+        if (!res || !res.ok) return;
+        const rows = res.rows || [];
+        document.getElementById('opsHistBody').innerHTML = rows.length ? rows.map(function (h) {
+            return '<tr>'
+                + '<td class="mono">' + SaasUI.esc(h.EntryKind) + '</td>'
+                + '<td>' + SaasUI.esc(h.Module) + '</td>'
+                + '<td class="mono">' + SaasUI.esc(h.TenantId) + ' / ' + SaasUI.esc(h.CompanyDb) + '</td>'
+                + '<td>' + SaasUI.esc(h.DocumentType) + '</td>'
+                + '<td class="mono">' + SaasUI.esc(h.DocumentNumber) + '</td>'
+                + '<td>' + SaasUI.esc(h.Status) + '</td>'
+                + '<td class="mono">' + (h.DurationMs || 0) + ' ms</td>'
+                + '<td class="mono">' + SaasUI.esc(h.SapDocEntry || '-') + '</td>'
+                + '<td style="font-size:11px;">' + SaasUI.esc(h.ErrorDetails || h.RecoveryStatus || '-') + '</td>'
+                + '</tr>';
+        }).join('') : '<tr><td colspan="9" style="color:var(--text-muted);">No execution history yet.</td></tr>';
+    }
+
+    document.getElementById('btnOpsRefresh').addEventListener('click', function () { loadStatus(); loadHistory(); });
+    document.getElementById('btnFilterHist').addEventListener('click', loadHistory);
+    loadStatus();
+    loadHistory();
+})();
+</script>
+}

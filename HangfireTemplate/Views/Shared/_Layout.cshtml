@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewBag.Title - Hangfire AP Operations</title>
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('hf_theme');
+                if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+            } catch (e) { }
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="@Url.Content("~/Content/saas-ui.css")" rel="stylesheet" />
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+    @Html.AntiForgeryToken()
+    @{
+        string ctrl = Convert.ToString(ViewContext.RouteData.Values["controller"] ?? "Home");
+        string activeGroup = Convert.ToString(ViewBag.GroupKey ?? Request.QueryString["id"] ?? Request.QueryString["groupId"] ?? "");
+    }
+    <div class="app-shell" id="appShell">
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+        <aside class="app-sidebar" aria-label="Main Navigation">
+            <div class="sidebar-brand">
+                <i data-lucide="flame" style="width:20px;height:20px;color:#f59e0b;"></i>
+                <span class="brand-text">AP Control Center</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a class="nav-item-link @(ctrl.Equals("Home", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="@Url.Action("Index", "Home")">
+                    <i data-lucide="layout-dashboard" style="width:18px;height:18px;"></i>
+                    <span class="nav-label">Home</span>
+                </a>
+                <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:#94a3b8;padding:10px 14px 4px;text-transform:uppercase;">Operations</div>
+                <a class="nav-item-link @(ctrl.Equals("Groups", StringComparison.OrdinalIgnoreCase) && activeGroup.Equals("close-documents", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="@Url.Action("Group", "Groups", new { id = "close-documents" })">
+                    <i data-lucide="file-check-2" style="width:18px;height:18px;"></i>
+                    <span class="nav-label">PO / PR / STR Management</span>
+                </a>
+                <a class="nav-item-link @(ctrl.Equals("Groups", StringComparison.OrdinalIgnoreCase) && activeGroup.Equals("price-update", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="@Url.Action("Group", "Groups", new { id = "price-update" })">
+                    <i data-lucide="tag" style="width:18px;height:18px;"></i>
+                    <span class="nav-label">Price Update Management</span>
+                </a>
+                <a class="nav-item-link @(ctrl.Equals("Groups", StringComparison.OrdinalIgnoreCase) && activeGroup.Equals("mrp", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="@Url.Action("Group", "Groups", new { id = "mrp" })">
+                    <i data-lucide="boxes" style="width:18px;height:18px;"></i>
+                    <span class="nav-label">MRP Management</span>
+                </a>
+                <a class="nav-item-link @(ctrl.Equals("Groups", StringComparison.OrdinalIgnoreCase) && activeGroup.Equals("ls-pos", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="@Url.Action("Group", "Groups", new { id = "ls-pos" })">
+                    <i data-lucide="shopping-cart" style="width:18px;height:18px;"></i>
+                    <span class="nav-label">LS POS Management</span>
+                </a>
+                <a class="nav-item-link @(ctrl.Equals("BackgroundAp", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="@Url.Action("Index", "BackgroundAp")">
+                    <i data-lucide="file-text" style="width:18px;height:18px;"></i>
+                    <span class="nav-label">Background AP Posting</span>
+                </a>
+                <a class="nav-item-link @(ctrl.Equals("Config", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="@Url.Action("Index", "Config")">
+                    <i data-lucide="sliders-horizontal" style="width:18px;height:18px;"></i>
+                    <span class="nav-label">Configuration</span>
+                </a>
+                <a class="nav-item-link" href="@Url.Content("~/hangfire")" target="_blank" rel="noopener">
+                    <i data-lucide="activity" style="width:18px;height:18px;"></i>
+                    <span class="nav-label">Hangfire Dashboard</span>
+                </a>
+            </nav>
+        </aside>
+
+        <div class="app-main">
+            <header class="app-topbar">
+                <div class="topbar-left">
+                    <button type="button" class="btn btn-icon" id="sidebarToggleBtn" aria-label="Toggle sidebar">
+                        <i data-lucide="menu" style="width:18px;height:18px;"></i>
+                    </button>
+                    <div>
+                        <div class="topbar-title">@ViewBag.Title</div>
+                        <div class="breadcrumb">AP Operations / @ViewBag.Title</div>
+                    </div>
+                </div>
+                <div class="topbar-right">
+                    <span id="headerEnvBadge" class="badge badge-test" title="Active Environment">TEST</span>
+                    <button type="button" class="btn btn-sm" id="themeToggleBtn" aria-label="Toggle color theme">
+                        <i data-lucide="sun-moon" style="width:15px;height:15px;"></i>
+                        <span id="themeLabel">Light</span>
+                    </button>
+                    <a href="@Url.Content("~/hangfire")" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+                        <i data-lucide="external-link" style="width:14px;height:14px;"></i>
+                        <span>Open Hangfire Dashboard</span>
+                    </a>
+                    <a href="@Url.Action("ChangePassword", "Account")" class="btn btn-sm" id="btnChangePwd" title="Change password">Change password</a>
+                    @using (Html.BeginForm("Logout", "Account", FormMethod.Post, new { style = "display:inline;margin:0;" }))
+                    {
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-sm" id="btnLogout" title="Sign out">Logout</button>
+                    }
+                </div>
+            </header>
+
+            @{
+                var svcStateBanner = HangfireTemplate.Services.ServiceStateManager.GetState();
+                bool isBannerStopped = string.Equals(svcStateBanner?.DesiredState, "stopped", StringComparison.OrdinalIgnoreCase);
+            }
+            <div id="globalPausedBanner" role="alert" style="display:@(isBannerStopped ? "flex" : "none");align-items:center;justify-content:space-between;gap:12px;background:#991b1b;color:#fff;padding:12px 20px;font-size:13px;font-weight:600;border-bottom:2px solid #7f1d1d;">
+                <div>
+                    <span>BACKGROUND AP POSTING IS PAUSED / STOPPED</span>
+                    <span id="globalPausedDetail" style="font-weight:400;margin-left:8px;opacity:0.95;">
+                        @(isBannerStopped ? $"Stopped by {svcStateBanner.ChangedBy} at {svcStateBanner.ChangedAtUtc:yyyy-MM-dd HH:mm:ss} UTC ({svcStateBanner.Note ?? "Operator Stop"}). Posting will NOT run until Start Service is clicked." : "")
+                    </span>
+                </div>
+                <button type="button" id="btnGlobalResumeSvc" class="btn btn-sm" style="background:#fff;color:#991b1b;border:none;font-weight:700;white-space:nowrap;">Start Service</button>
+            </div>
+
+            <main class="app-content">
+                @RenderBody()
+            </main>
+
+            <footer class="app-footer">
+                <span>HangfireTemplate AP Operations</span>
+                <span>v@(typeof(HangfireTemplate.MvcApplication).Assembly.GetName().Version)</span>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Reusable Modal -->
+    <div class="modal-backdrop" id="saasModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="saasModalTitle">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <span id="saasModalTitle">Details</span>
+                <button type="button" class="btn btn-sm btn-icon" onclick="SaasUI.closeModal()" aria-label="Close modal">
+                    <i data-lucide="x" style="width:16px;height:16px;"></i>
+                </button>
+            </div>
+            <div class="modal-body" id="saasModalBody"></div>
+            <div class="modal-footer" id="saasModalFooter"></div>
+        </div>
+    </div>
+
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+    <script src="@Url.Content("~/Scripts/saas-ui.js")"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            SaasUI.initShell('@Url.Action("State", "Config")');
+        (function () {
+            var banner = document.getElementById('globalPausedBanner');
+            var detail = document.getElementById('globalPausedDetail');
+            var resumeBtn = document.getElementById('btnGlobalResumeSvc');
+            var bannerPollInFlight = false;
+            function syncPauseBanner() {
+                if (bannerPollInFlight) return;
+                bannerPollInFlight = true;
+                fetch('@Url.Action("ServiceStatus", "BackgroundAp")', { credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) {
+                        if (!res || !res.ok || !res.status || !banner) return;
+                        var st = res.status;
+                        var stopped = Boolean(st.isExplicitlyStopped || String(st.desiredState || '').toLowerCase() === 'stopped');
+                        banner.style.display = stopped ? 'flex' : 'none';
+                        if (stopped && detail) {
+                            detail.textContent = 'Stopped by ' + (st.stoppedBy || 'operator') + (st.stoppedAtUtc ? ' at ' + st.stoppedAtUtc : '') + (st.stopNote ? ' (' + st.stopNote + ')' : '') + '. Posting will NOT run until Start Service is clicked.';
+                        }
+                    })
+                    .catch(function () { })
+                    .then(function () { bannerPollInFlight = false; });
+            }
+            if (resumeBtn) {
+                resumeBtn.addEventListener('click', function () {
+                    SaasUI.apiPost('@Url.Action("StartService", "BackgroundAp")', {}).then(function (res) {
+                        if (res && res.ok) { syncPauseBanner(); window.location.reload(); }
+                    });
+                });
+            }
+            setInterval(function () { if (!document.hidden) syncPauseBanner(); }, 10000);
+        })();
+        });
+    </script>
+    @RenderSection("scripts", required: false)
+</body>
+</html>

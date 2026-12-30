@@ -1,0 +1,182 @@
+@{
+    Layout = null;
+    string returnUrl = Convert.ToString(ViewBag.ReturnUrl ?? "");
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign in - AP Control Center</title>
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('hf_theme');
+                if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.documentElement.setAttribute('data-theme', 'dark');
+                }
+            } catch (e) { }
+        })();
+    </script>
+    <style>
+        :root { --navy: #11162b; --navy-2: #192140; --panel: #ffffff; --ink: #0f172a; --mut: #64748b; --line: #cbd5e1; --blue: #2563eb; --glow: rgba(37,99,235,.22); --bad: #dc2626; --ok: #16a34a; }
+        [data-theme="dark"] { --panel: #111827; --ink: #f1f5f9; --mut: #94a3b8; --line: #334155; --glow: rgba(37,99,235,.32); }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; height: 100%; font: 14px/1.5 "Segoe UI", system-ui, sans-serif; background: var(--panel); color: var(--ink); }
+        .split { display: grid; grid-template-columns: 55% 45%; min-height: 100vh; }
+        .brand { background: linear-gradient(155deg, var(--navy) 0%, var(--navy-2) 100%); color: #f8fafc; display: flex; flex-direction: column; justify-content: center; padding: 48px; position: relative; overflow: hidden; min-width: 0; }
+        .brand-inner { max-width: 540px; margin: 0 auto; width: 100%; min-width: 0; }
+        .brand h1 { margin: 0 0 8px; font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
+        .brand p { margin: 0 0 32px; color: #cbd5e1; font-size: 14px; }
+        .form-pane { background: var(--panel); display: flex; align-items: center; justify-content: center; padding: 32px 24px; min-width: 0; }
+        .card { width: 100%; max-width: 380px; min-width: 0; animation: fadeUp .35s ease-out both; }
+        .card.shake { animation: shake .32s ease-in-out; }
+        .card h2 { margin: 0 0 8px; font-size: 24px; font-weight: 700; }
+        .sub { margin: 0 0 24px; color: var(--mut); font-size: 13px; }
+        .field { margin-bottom: 16px; }
+        .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+        .inp-wrap { position: relative; display: flex; align-items: center; }
+        .inp-ico { position: absolute; left: 12px; width: 18px; height: 18px; color: var(--mut); pointer-events: none; }
+        .inp-wrap input { width: 100%; height: 44px; padding: 0 60px 0 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; transition: border-color .15s, box-shadow .15s; }
+        .inp-wrap input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--glow); }
+        .btn-eye { position: absolute; right: 10px; background: none; border: 0; color: var(--mut); font-size: 12px; font-weight: 600; cursor: pointer; padding: 6px 8px; }
+        .caps { display: none; color: #d97706; font-size: 12px; margin-top: 8px; }
+        .err { color: var(--bad); font-size: 13px; min-height: 20px; margin: 0 0 16px; }
+        .btn-go { width: 100%; height: 44px; border: 0; border-radius: 8px; background: var(--blue); color: #fff; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .btn-go:disabled { opacity: .7; cursor: not-allowed; }
+        .spin { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; display: none; }
+        .ok-msg { display: none; align-items: center; justify-content: center; gap: 8px; color: var(--ok); font-weight: 600; margin-top: 16px; }
+        .flow-line { stroke-dasharray: 6 6; animation: flow 1.8s linear infinite; }
+        .pulse-tick { animation: tickPulse 3.6s ease-in-out infinite; transform-origin: 452px 54px; }
+        @@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+        @@keyframes spin { to { transform: rotate(360deg); } }
+        @@keyframes flow { to { stroke-dashoffset: -24; } }
+        @@keyframes tickPulse { 0%,55% { opacity: .35; transform: scale(.88); } 75%,100% { opacity: 1; transform: scale(1); } }
+        @@media (prefers-reduced-motion: reduce) { .card, .spin, .flow-line, .pulse-tick { animation: none !important; } }
+        @@media (max-width: 820px) {
+            .split { grid-template-columns: minmax(0, 1fr); min-height: 100vh; }
+            .brand { padding: 20px 16px; }
+            .brand h1 { font-size: 20px; }
+            .brand p { margin-bottom: 12px; }
+            .brand svg { max-width: 340px; max-height: 74px; }
+            .form-pane { padding: 24px 16px; align-items: flex-start; }
+            .card { max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="split">
+        <section class="brand" aria-hidden="true">
+            <div class="brand-inner">
+                <h1>AP Control Center</h1>
+                <p>Automated SAP B1 GRPO to A/P Invoice posting.</p>
+                <svg viewBox="0 0 490 130" style="width:100%;height:auto;display:block;">
+                    <rect x="8" y="34" width="116" height="62" rx="10" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.28)" />
+                    <text x="66" y="70" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="600">GRPO</text>
+                    <line x1="128" y1="65" x2="180" y2="65" stroke="#60a5fa" stroke-width="2.5" class="flow-line" />
+                    <rect x="184" y="34" width="128" height="62" rx="10" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.28)" />
+                    <text x="248" y="70" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="600">AP Invoice</text>
+                    <line x1="316" y1="65" x2="366" y2="65" stroke="#60a5fa" stroke-width="2.5" class="flow-line" />
+                    <rect x="370" y="34" width="108" height="62" rx="10" fill="rgba(37,99,235,.28)" stroke="#60a5fa" />
+                    <text x="424" y="70" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">SAP</text>
+                    <g class="pulse-tick">
+                        <circle cx="452" cy="54" r="11" fill="#16a34a" />
+                        <path d="M447 54 l3.5 3.5 l6.5 -7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                    </g>
+                </svg>
+            </div>
+        </section>
+        <main class="form-pane">
+            <div class="card" id="loginCard">
+                <h2>Sign in</h2>
+                <div class="sub">Enter your credentials to continue</div>
+                <form id="loginForm" method="post" action="@Url.Action("Login", "Account")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <div class="field">
+                        <label for="username">Username</label>
+                        <div class="inp-wrap">
+                            <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <input id="username" name="username" type="text" autocomplete="username" required autofocus />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <label for="password" style="margin-bottom:0;">Password</label>
+                            <a href="@Url.Action("ForgotPassword", "Account")" style="font-size:12px;font-weight:600;color:var(--blue);text-decoration:none;">Forgot password?</a>
+                        </div>
+                        <div class="inp-wrap">
+                            <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            <input id="password" name="password" type="password" autocomplete="current-password" required />
+                            <button type="button" class="btn-eye" id="btnTogglePwd">Show</button>
+                        </div>
+                        <div class="caps" id="capsWarn">Caps Lock is ON</div>
+                    </div>
+                    <div class="err" id="loginErr" role="alert"></div>
+                    <button type="submit" class="btn-go" id="btnSignIn">
+                        <span class="spin" id="btnSpin"></span>
+                        <span>Sign in</span>
+                    </button>
+                    <div class="ok-msg" id="okTick">
+                        <svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#16a34a" /><path d="M8 12l3 3 5-6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" /></svg>
+                        <span>Signed in</span>
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+    <script>
+        (function () {
+            var pwd = document.getElementById('password');
+            var toggle = document.getElementById('btnTogglePwd');
+            var caps = document.getElementById('capsWarn');
+            var form = document.getElementById('loginForm');
+            var card = document.getElementById('loginCard');
+            var errEl = document.getElementById('loginErr');
+            var spin = document.getElementById('btnSpin');
+            var btn = document.getElementById('btnSignIn');
+            var tick = document.getElementById('okTick');
+
+            toggle.addEventListener('click', function () {
+                var show = pwd.type === 'password';
+                pwd.type = show ? 'text' : 'password';
+                toggle.textContent = show ? 'Hide' : 'Show';
+            });
+            function checkCaps(e) {
+                if (e && e.getModifierState) caps.style.display = e.getModifierState('CapsLock') ? 'block' : 'none';
+            }
+            pwd.addEventListener('keyup', checkCaps);
+            pwd.addEventListener('keydown', checkCaps);
+
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                errEl.textContent = '';
+                card.classList.remove('shake');
+                btn.disabled = true;
+                spin.style.display = 'inline-block';
+                var body = new URLSearchParams(new FormData(form));
+                fetch(form.action, { method: 'POST', credentials: 'same-origin', body: body })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) {
+                        spin.style.display = 'none';
+                        if (res && res.ok) {
+                            tick.style.display = 'flex';
+                            setTimeout(function () { window.location.href = res.redirectUrl || '@Url.Action("Index", "Home")'; }, 300);
+                        } else {
+                            btn.disabled = false;
+                            errEl.textContent = (res && res.message) || 'Invalid user name or password';
+                            void card.offsetWidth;
+                            card.classList.add('shake');
+                        }
+                    })
+                    .catch(function () {
+                        spin.style.display = 'none';
+                        btn.disabled = false;
+                        errEl.textContent = 'Invalid user name or password';
+                    });
+            });
+        })();
+    </script>
+</body>
+</html>

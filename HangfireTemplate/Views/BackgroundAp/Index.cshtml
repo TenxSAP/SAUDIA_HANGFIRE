@@ -1,0 +1,922 @@
+@{
+    ViewBag.Title = "Background AP Posting";
+}
+
+@Html.AntiForgeryToken()
+
+<div class="page-head">
+    <div>
+        <h1>Background AP Posting</h1>
+        <p class="page-sub">Monitor, queue, retry, and manage background A/P invoice posting requests.</p>
+    </div>
+    <div class="toolbar">
+        <span class="badge badge-neutral" id="svcStatusBadge" style="font-size:12px;padding:6px 10px;">Service: Stopped</span>
+        <button type="button" id="btnSvcStart" class="btn btn-success btn-sm">
+            <i data-lucide="play-circle"></i>
+            <span>Start Service</span>
+        </button>
+        <button type="button" id="btnSvcStop" class="btn btn-danger btn-sm">
+            <i data-lucide="square"></i>
+            <span>Stop Service</span>
+        </button>
+        <button type="button" id="btnSvcRestart" class="btn btn-warning btn-sm">
+            <i data-lucide="rotate-cw"></i>
+            <span>Restart / Recover</span>
+        </button>
+        <button type="button" id="btnRefreshAll" class="btn btn-outline btn-sm">
+            <i data-lucide="refresh-cw"></i>
+            <span>Refresh</span>
+        </button>
+        <button type="button" id="btnDryRun" class="btn btn-outline btn-sm">
+            <i data-lucide="flask-conical"></i>
+            <span>Dry Run</span>
+        </button>
+        <button type="button" id="btnTriggerJob" class="btn btn-outline btn-sm">
+            <i data-lucide="play"></i>
+            <span>Run Now</span>
+        </button>
+    </div>
+</div>
+
+<!-- Summary Strip -->
+<section class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px;" aria-label="Request summary">
+    <div class="kpi-tile">
+        <div class="kpi-label">Loaded Requests</div>
+        <div class="kpi-value" id="apKpiTotal">0</div>
+        <div class="kpi-meta">Matching current filter</div>
+    </div>
+    <div class="kpi-tile">
+        <div class="kpi-label">Open / Posting</div>
+        <div class="kpi-value" id="apKpiActive">0</div>
+        <div class="kpi-meta">Pending or in progress</div>
+    </div>
+    <div class="kpi-tile">
+        <div class="kpi-label">Posted Documents</div>
+        <div class="kpi-value" id="apKpiPosted" style="color:var(--success);">0</div>
+        <div class="kpi-meta">Completed across requests</div>
+    </div>
+    <div class="kpi-tile">
+        <div class="kpi-label">Failed / Uncertain</div>
+        <div class="kpi-value" id="apKpiFailed" style="color:var(--danger);">0</div>
+        <div class="kpi-meta" id="apKpiFailedMeta">Requires review or retry</div>
+    </div>
+    <div class="kpi-tile">
+        <div class="kpi-label">Posting Workers</div>
+        <div class="kpi-value" id="apKpiWorkers">16</div>
+        <div class="kpi-meta" id="apKpiWorkersMeta">16 configured · parallel SL</div>
+    </div>
+</section>
+
+<!-- Operational Analytics & Timing Charts -->
+<section class="card" id="analyticsChartsSection" style="margin-bottom:16px;">
+    <div class="card-header">
+        <div>
+            <div class="card-title">Posting Performance, Workers &amp; Recovery Analytics</div>
+            <div class="card-subtitle" id="chartsSourceNote">Live status from QueryBackgroundApSummary; run/timing/recovery charts from Posting_*.log.</div>
+        </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;padding:14px;">
+        <div class="card" style="padding:12px;">
+            <div style="font-weight:600;font-size:13px;">1. Workers &amp; Throughput</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Grouped bars: docs/min (blue) vs timeouts (red) per worker count from recent runs (&lt;3 runs or &lt;20 docs labeled "not enough data").</div>
+            <div id="chartWorkersThroughput" style="min-height:170px;"></div>
+        </div>
+        <div class="card" style="padding:12px;">
+            <div style="font-weight:600;font-size:13px;">2. Time Taken Per Run</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Last 20 runs: total run seconds (blue) and avgDocMs/1000 (amber) from RUN_END / RUN_TIMING.</div>
+            <div id="chartTimePerRun" style="min-height:170px;"></div>
+        </div>
+        <div class="card" style="padding:12px;">
+            <div style="font-weight:600;font-size:13px;">3. Status Breakdown (Live Snapshot)</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Exact live counts from QueryBackgroundApSummary (% and raw count per slice).</div>
+            <div id="chartStatusBreakdown" style="min-height:170px;"></div>
+        </div>
+        <div class="card" style="padding:12px;">
+            <div style="font-weight:600;font-size:13px;">4. Worker Count Over Time</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Last 30 SERVICE_START / RUN_END worker counts across today's log.</div>
+            <div id="chartWorkersOverTime" style="min-height:170px;"></div>
+        </div>
+        <div class="card" style="padding:12px;">
+            <div style="font-weight:600;font-size:13px;">5. Reconciliation / Sweeper Recovery</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Per-day UNCERTAIN_RECOVERED / RECONCILE_LINKED (green) vs UNCERTAIN_AMBIGUOUS (amber) from Posting_*.log.</div>
+            <div id="chartReconciliation" style="min-height:170px;"></div>
+        </div>
+        <div class="card" style="padding:12px;">
+            <div style="font-weight:600;font-size:13px;">6. Run &amp; Service Timeline (Today)</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Last 40 SERVICE_START, SERVICE_STOP, RUN_END, and paused RUN_SKIP events from Posting_*.log.</div>
+            <div id="chartRunTimeline" style="max-height:190px;overflow-y:auto;font-size:12px;"></div>
+        </div>
+    </div>
+</section>
+
+<!-- Requests Card -->
+<section class="card" style="margin-bottom:16px;">
+    <div class="card-header">
+        <div>
+            <div class="card-title">Requests</div>
+            <div class="card-subtitle">Click a request's Lines button to inspect individual GRPO posting status.</div>
+        </div>
+        <div class="toolbar">
+            <select id="hdrStatusFilter" class="input input-sm" style="width:170px;" aria-label="Filter by status">
+                <option value="">All Statuses</option>
+                <option value="Open">Open</option>
+                <option value="Posting">Posting</option>
+                <option value="Posted">Posted</option>
+                <option value="Partially Posted">Partially Posted</option>
+                <option value="Closed">Closed</option>
+            </select>
+            <input id="hdrSearch" type="search" class="input input-sm" placeholder="Search DocNum / ReqNo..." style="width:220px;" aria-label="Search requests" />
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table" id="headersTable">
+            <thead>
+                <tr>
+                    <th data-sort="docEntry">DocEntry</th>
+                    <th data-sort="docNum">DocNum</th>
+                    <th data-sort="reqNo">ReqNo</th>
+                    <th data-sort="docDate">Date</th>
+                    <th data-sort="status">Status</th>
+                    <th data-sort="totalDocs">Total</th>
+                    <th data-sort="okCount">Posted</th>
+                    <th data-sort="failCount">Failed</th>
+                    <th data-sort="svcInst">Owner</th>
+                    <th style="text-align:right;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="headersBody">
+                <tr><td colspan="10"><div class="skeleton" style="height:28px;"></div></td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer">
+        <span class="help-text" id="hdrPageInfo">0 requests</span>
+        <div class="toolbar">
+            <button type="button" id="hdrPrevBtn" class="btn btn-outline btn-xs">Previous</button>
+            <button type="button" id="hdrNextBtn" class="btn btn-outline btn-xs">Next</button>
+        </div>
+    </div>
+</section>
+
+<!-- Per-Request Line Details -->
+<section class="card" id="detailsCard" style="display:none;">
+    <div class="card-header">
+        <div>
+            <div class="card-title">Request #<span id="detDocEntry">-</span> <span class="badge badge-neutral" id="detReqNo"></span></div>
+            <div class="card-subtitle">Select unposted or failed lines to retry or remove.</div>
+        </div>
+        <div class="toolbar">
+            <button type="button" class="btn btn-success btn-sm" id="btnRetrySel">Retry Failed</button>
+            <button type="button" class="btn btn-warning btn-sm" id="btnReleaseClaim">Release Stuck Claim</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btnRemoveSel">Remove Unposted</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="width:36px;"><input type="checkbox" id="chkAllLines" aria-label="Select all lines" /></th>
+                    <th>Line</th>
+                    <th>GRPO</th>
+                    <th>Vendor</th>
+                    <th>Status</th>
+                    <th>AP Inv</th>
+                    <th>Attempts / Fails</th>
+                    <th>Error</th>
+                </tr>
+            </thead>
+            <tbody id="detailsBody"></tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Posting Log Panel -->
+<section class="card" id="postingLogCard" style="margin-top:16px;">
+    <div class="card-header">
+        <div>
+            <div class="card-title">Posting Log</div>
+            <div class="card-subtitle" id="postingLogPathInfo">Dedicated posting &amp; error trace</div>
+        </div>
+        <div class="toolbar">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin-right:6px;">
+                <input type="checkbox" id="chkPostingLogErrorsOnly" />
+                <span>Errors only</span>
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnPostingLogRefresh">Refresh</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnPostingCheckNow">Check now</button>
+        </div>
+    </div>
+    <div id="postingStatusStrip" style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--surface-2);font-size:12px;">
+        <span class="badge badge-neutral" id="psHangfire">Hangfire: -</span>
+        <span class="badge badge-neutral" id="psSql">SQL: -</span>
+        <span class="badge badge-neutral" id="psHana">HANA: -</span>
+        <span class="badge badge-neutral" id="psSl">SL: -</span>
+        <span class="badge badge-neutral" id="psEnabled">PostingEnabled: -</span>
+        <span class="badge badge-neutral" id="psPaused">Paused: -</span>
+        <span class="badge badge-neutral" id="psLastRun">LastRun: -</span>
+        <span class="badge badge-neutral" id="psLastError">LastError: -</span>
+    </div>
+    <div style="padding:12px 16px;">
+        <pre id="postingLogBody" class="mono" style="margin:0;max-height:320px;overflow:auto;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:10px;border-radius:6px;border:1px solid var(--border);">Loading posting log...</pre>
+    </div>
+</section>
+
+<!-- Posting Health Panel -->
+<section class="card" id="postingHealthCard" style="margin-top:16px;">
+    <div class="card-header">
+        <div>
+            <div class="card-title">Posting Health &amp; Reconciliation</div>
+            <div class="card-subtitle" id="postingHealthAsOf">Queue, DocEntry/DocNum write-back, duplicates &amp; log cross-check</div>
+        </div>
+        <div class="toolbar">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnHealthRefresh">Refresh Health</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table" style="font-size:12px;">
+            <thead>
+                <tr>
+                    <th>Tenant</th>
+                    <th>Check</th>
+                    <th>Status</th>
+                    <th>Detail</th>
+                    <th>Next Action</th>
+                </tr>
+            </thead>
+            <tbody id="postingHealthBody">
+                <tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Loading posting health...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- How Statuses Are Counted -->
+<section class="card" id="statusMappingCard" style="margin-top:16px;">
+    <div class="card-header">
+        <div class="card-title">How Statuses Are Counted (Service1.vb / SP_TNX_BGPOST_*)</div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table" style="font-size:12px;">
+            <thead>
+                <tr>
+                    <th>Bucket</th>
+                    <th>Table</th>
+                    <th>Exact Rule</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>Pending</td><td class="mono">@@TNX_BGPOST1</td><td class="mono">U_DOCSTS IN ('CAPTURED','QUEUED') AND U_CURSTG &lt;&gt; 'QUEUED_FOR_RETRY' AND U_RESDE = ''</td></tr>
+                <tr><td>Processing</td><td class="mono">@@TNX_BGPOST1</td><td class="mono">U_DOCSTS = 'PROCESSING'</td></tr>
+                <tr><td>Posted</td><td class="mono">@@TNX_BGPOST1</td><td class="mono">U_DOCSTS = 'POSTED' OR U_RESDE &lt;&gt; ''</td></tr>
+                <tr><td>Failed</td><td class="mono">@@TNX_BGPOST1</td><td class="mono">U_DOCSTS IN ('FAILED','ERROR')</td></tr>
+                <tr><td>Released</td><td class="mono">@@TNX_BGPOST1</td><td class="mono">U_DOCSTS IN ('CAPTURED','QUEUED') AND U_CURSTG = 'QUEUED_FOR_RETRY'</td></tr>
+                <tr><td>Header</td><td class="mono">@@TNX_BGPOST</td><td class="mono">U_STATUS (Open / Posting / Posted / Partially Posted / Failed / Closed)</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@section scripts {
+<script>
+(function () {
+    'use strict';
+    const urls = {
+        summary: '@Url.Action("Summary", "BackgroundAp")',
+        dashboardCharts: '@Url.Action("DashboardCharts", "BackgroundAp")',
+        headers: '@Url.Action("Headers", "BackgroundAp")',
+        details: '@Url.Action("Details", "BackgroundAp")',
+        postHeader: '@Url.Action("PostHeader", "BackgroundAp")',
+        releaseClaim: '@Url.Action("ReleaseClaim", "BackgroundAp")',
+        closeHeader: '@Url.Action("CloseHeader", "BackgroundAp")',
+        triggerJob: '@Url.Action("TriggerJobNow", "BackgroundAp")',
+        serviceStatus: '@Url.Action("ServiceStatus", "BackgroundAp")',
+        startService: '@Url.Action("StartService", "BackgroundAp")',
+        stopService: '@Url.Action("StopService", "BackgroundAp")',
+        restartService: '@Url.Action("RestartService", "BackgroundAp")',
+        retryFailed: '@Url.Action("RetryFailed", "BackgroundAp")',
+        removeLines: '@Url.Action("RemoveLines", "BackgroundAp")',
+        postingLog: '@Url.Action("PostingLog", "Home")',
+        postingProcessCheck: '@Url.Action("PostingProcessCheck", "Home")',
+        postingHealth: '@Url.Action("PostingHealth", "Home")'
+    };
+
+    const PAGE_SIZE = 10;
+    let currentHeaderDocEntry = 0;
+    let currentHeaderRows = [];
+    let sortKey = 'docEntry';
+    let sortDir = 'desc';
+    let page = 1;
+    let lastHeadersSig = '';
+    let lastLogSig = '';
+    let lastHealthSig = '';
+    let lastChartsSig = '';
+    let searchTimer = null;
+    let svcStatusInFlight = false;
+    let slowPollInFlight = false;
+
+    function byId(id) { return document.getElementById(id); }
+
+    function statusBadge(status) {
+        const s = String(status || '').trim();
+        const low = s.toLowerCase();
+        if (low === 'posted' || low === 'closed') return '<span class="badge badge-success">' + SaasUI.esc(s) + '</span>';
+        if (low === 'posting' || low === 'processing') return '<span class="badge badge-primary">' + SaasUI.esc(s) + '</span>';
+        if (low === 'partially posted' || low === 'failed' || low === 'error') return '<span class="badge badge-danger">' + SaasUI.esc(s) + '</span>';
+        if (low === 'open' || low === 'pending' || low === 'queued') return '<span class="badge badge-warning">' + SaasUI.esc(s) + '</span>';
+        return '<span class="badge badge-neutral">' + SaasUI.esc(s || '-') + '</span>';
+    }
+
+    function updateKpis(rows) {
+        let active = 0, posted = 0, failed = 0, activeDocs = 0;
+        rows.forEach(function (r) {
+            const st = String(r.status || '').toLowerCase();
+            if (st === 'open' || st === 'posting') active++;
+            posted += Number(r.successDocs ?? r.okCount ?? 0);
+            failed += Number(r.failedDocs ?? r.failCount ?? 0);
+            activeDocs += Number(r.processingDocs ?? 0);
+        });
+        byId('apKpiTotal').textContent = String(rows.length);
+        byId('apKpiActive').textContent = String(active);
+        byId('apKpiPosted').textContent = String(posted);
+        byId('apKpiFailed').textContent = String(failed);
+        if (byId('apKpiWorkers')) byId('apKpiWorkers').textContent = '16';
+        if (byId('apKpiWorkersMeta')) byId('apKpiWorkersMeta').textContent = '16 configured · ' + activeDocs + ' active';
+    }
+
+    function renderHeaders() {
+        const body = byId('headersBody');
+        const rows = currentHeaderRows.slice().sort(function (a, b) {
+            const av = a[sortKey];
+            const bv = b[sortKey];
+            if (typeof av === 'number' && typeof bv === 'number') return sortDir === 'asc' ? av - bv : bv - av;
+            return sortDir === 'asc'
+                ? String(av || '').localeCompare(String(bv || ''))
+                : String(bv || '').localeCompare(String(av || ''));
+        });
+
+        const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+        if (page > totalPages) page = totalPages;
+        const slice = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+        byId('hdrPageInfo').textContent = rows.length + ' request(s) · Page ' + page + ' of ' + totalPages;
+        byId('hdrPrevBtn').disabled = page <= 1;
+        byId('hdrNextBtn').disabled = page >= totalPages;
+
+        if (!slice.length) {
+            const hasFilter = Boolean((byId('hdrStatusFilter').value || '').trim() || (byId('hdrSearch').value || '').trim());
+            const emptyMsg = hasFilter
+                ? 'No requests match the current filter.'
+                : 'No posting requests exist in HANA yet.';
+            body.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:24px;">' + emptyMsg + '</td></tr>';
+            return;
+        }
+
+        body.innerHTML = slice.map(function (r) {
+            const isSelected = r.docEntry === currentHeaderDocEntry;
+            const okDocs = r.successDocs ?? r.okCount ?? 0;
+            const failDocs = r.failedDocs ?? r.failCount ?? 0;
+            const reqTs = r.createdTs || r.docDate || '-';
+            const svc = r.serviceInstance || r.svcInst || '-';
+            return '<tr style="' + (isSelected ? 'background:var(--primary-soft);' : '') + '">' +
+                '<td class="mono">' + r.docEntry + '</td>' +
+                '<td class="mono">' + r.docNum + '</td>' +
+                '<td>' + SaasUI.esc(r.reqNo || '-') + '</td>' +
+                '<td>' + SaasUI.esc(reqTs) + '</td>' +
+                '<td>' + statusBadge(r.status) + '</td>' +
+                '<td>' + (r.totalDocs || 0) + '</td>' +
+                '<td style="color:var(--success);font-weight:600;">' + okDocs + '</td>' +
+                '<td style="color:var(--danger);font-weight:600;">' + failDocs + '</td>' +
+                '<td class="mono" style="font-size:12px;">' + SaasUI.esc(svc) + '</td>' +
+                '<td style="text-align:right;white-space:nowrap;">' +
+                '<div class="toolbar" style="justify-content:flex-end;">' +
+                '<button type="button" class="btn btn-outline btn-xs" data-act="lines" data-id="' + r.docEntry + '">Lines</button>' +
+                '<button type="button" class="btn btn-success btn-xs" data-act="post" data-id="' + r.docEntry + '">Post</button>' +
+                '<button type="button" class="btn btn-warning btn-xs" data-act="release" data-id="' + r.docEntry + '">Release</button>' +
+                '<button type="button" class="btn btn-outline btn-xs" data-act="close" data-id="' + r.docEntry + '">Close</button>' +
+                '</div></td></tr>';
+        }).join('');
+    }
+
+    async function loadSummary() {
+        const hasFilter = Boolean((byId('hdrStatusFilter').value || '').trim() || (byId('hdrSearch').value || '').trim());
+        if (hasFilter) return;
+        try {
+            const res = await SaasUI.apiGet(urls.summary);
+            if (!res || !res.ok || !res.summary) return;
+            const s = res.summary;
+            if (byId('apKpiTotal')) byId('apKpiTotal').textContent = String(s.totalHeaders != null ? s.totalHeaders : 0);
+            if (byId('apKpiActive')) byId('apKpiActive').textContent = String(s.activeHeaders != null ? s.activeHeaders : 0);
+            if (byId('apKpiPosted')) byId('apKpiPosted').textContent = String(s.successDocs != null ? s.successDocs : 0);
+            if (byId('apKpiFailed')) byId('apKpiFailed').textContent = String(s.failedDocs != null ? s.failedDocs : 0);
+            if (byId('apKpiFailedMeta')) {
+                const confFail = s.confirmedFailedDocs != null ? s.confirmedFailedDocs : (s.failedDocs != null ? s.failedDocs : 0);
+                const unc = s.uncertainDocs != null ? s.uncertainDocs : 0;
+                byId('apKpiFailedMeta').textContent = confFail + ' failed · ' + unc + ' uncertain/held';
+            }
+        } catch (err) { }
+    }
+
+    async function loadHeaders() {
+        const status = encodeURIComponent(byId('hdrStatusFilter').value || '');
+        const search = encodeURIComponent(byId('hdrSearch').value || '');
+        const hasFilter = Boolean(status || search);
+        try {
+            const res = await SaasUI.apiGet(urls.headers + '?status=' + status + '&search=' + search);
+            if (!res.ok) {
+                lastHeadersSig = '';
+                byId('apKpiTotal').textContent = '-';
+                byId('apKpiActive').textContent = '-';
+                byId('apKpiPosted').textContent = '-';
+                byId('apKpiFailed').textContent = '-';
+                byId('hdrPageInfo').textContent = 'Error loading requests';
+                byId('headersBody').innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--danger);padding:20px;">' + SaasUI.esc(res.message || 'Failed to load requests.') + '</td></tr>';
+                return;
+            }
+            currentHeaderRows = res.rows || [];
+            if (hasFilter) updateKpis(currentHeaderRows);
+            const sig = JSON.stringify(currentHeaderRows) + '|' + sortKey + '|' + sortDir + '|' + page + '|' + currentHeaderDocEntry;
+            if (sig !== lastHeadersSig) {
+                lastHeadersSig = sig;
+                renderHeaders();
+            }
+        } catch (err) {
+            SaasUI.toast('Failed to load requests: ' + err.message, 'danger');
+        }
+    }
+
+    async function openHeader(docEntry) {
+        currentHeaderDocEntry = docEntry;
+        const h = currentHeaderRows.find(function (x) { return x.docEntry === docEntry; });
+        byId('detDocEntry').textContent = String(docEntry);
+        byId('detReqNo').textContent = h && h.reqNo ? h.reqNo : 'Header #' + docEntry;
+        byId('detailsCard').style.display = '';
+        byId('chkAllLines').checked = false;
+        renderHeaders();
+
+        try {
+            const res = await SaasUI.apiGet(urls.details + '?docEntry=' + encodeURIComponent(docEntry));
+            if (!res.ok) {
+                SaasUI.toast(res.message || 'Failed to load lines.', 'danger');
+                return;
+            }
+            const rows = res.lines || res.rows || [];
+            if (!rows.length) {
+                byId('detailsBody').innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:20px;">No lines in this request.</td></tr>';
+                return;
+            }
+            byId('detailsBody').innerHTML = rows.map(function (r) {
+                const isUncertain = r.stage === 'UNCERTAIN_RECONCILE' || r.errCode === 'UNCERTAIN_5XX' || String(r.docStatus || '').toUpperCase() === 'UNCERTAIN';
+                const canSelect = !r.resDocEntry && !isUncertain;
+                const attempts = r.attemptCount ?? r.attemptNo ?? 0;
+                const fails = r.failCount ?? 0;
+                return '<tr>' +
+                    '<td>' + (canSelect ? '<input type="checkbox" class="line-chk" value="' + r.lineId + '" aria-label="Select line ' + r.lineId + '" />' : '') + '</td>' +
+                    '<td class="mono">' + r.lineId + '</td>' +
+                    '<td class="mono">' + SaasUI.esc(r.srcDocNum || r.srcDocEntry) + '</td>' +
+                    '<td>' + SaasUI.esc((r.cardCode || '') + ' ' + (r.cardName || '')) + '</td>' +
+                    '<td>' + statusBadge(r.docStatus) + (isUncertain ? ' <span class="badge badge-warning">Verify SAP</span>' : '') + '</td>' +
+                    '<td class="mono">' + SaasUI.esc(r.resDocNum || r.resDocEntry || '-') + '</td>' +
+                    '<td class="mono">' + attempts + ' / ' + fails + '</td>' +
+                    '<td style="color:var(--danger);font-size:12px;">' + SaasUI.esc(r.errMsg || '') + '</td>' +
+                    '</tr>';
+            }).join('');
+        } catch (err) {
+            SaasUI.toast('Failed to load request lines: ' + err.message, 'danger');
+        }
+    }
+
+    async function postHeader(docEntry) {
+        try {
+            const res = await SaasUI.apiPost(urls.postHeader, { docEntry: docEntry });
+            SaasUI.toast(res.message || (res.ok ? 'Header queued for posting.' : 'Post failed.'), res.ok ? 'success' : 'danger');
+            await loadHeaders();
+        } catch (err) {
+            SaasUI.toast('Post request failed: ' + err.message, 'danger');
+        }
+    }
+
+    async function releaseClaim(docEntry) {
+        try {
+            const res = await SaasUI.apiPost(urls.releaseClaim, { docEntry: docEntry });
+            SaasUI.toast(res.message || (res.ok ? 'Claim released.' : 'Release failed.'), res.ok ? 'success' : 'danger');
+            await loadHeaders();
+        } catch (err) {
+            SaasUI.toast('Release claim failed: ' + err.message, 'danger');
+        }
+    }
+
+    async function closeHeader(docEntry) {
+        const confirmed = await SaasUI.confirm({
+            title: 'Close Request #' + docEntry,
+            message: 'Close this AP posting request? Closed requests will no longer be picked up for background posting.',
+            danger: true,
+            confirmText: 'Close Request'
+        });
+        if (!confirmed) return;
+        try {
+            const res = await SaasUI.apiPost(urls.closeHeader, { docEntry: docEntry });
+            SaasUI.toast(res.message || (res.ok ? 'Request closed.' : 'Close failed.'), res.ok ? 'success' : 'danger');
+            await loadHeaders();
+        } catch (err) {
+            SaasUI.toast('Close failed: ' + err.message, 'danger');
+        }
+    }
+
+    function getSelectedLineIdsCsv() {
+        return Array.from(document.querySelectorAll('.line-chk:checked')).map(function (el) { return el.value; }).join(',');
+    }
+
+    // Event bindings
+    byId('hdrStatusFilter').addEventListener('change', function () { page = 1; loadHeaders(); });
+    byId('hdrSearch').addEventListener('input', function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { page = 1; loadHeaders(); }, 250);
+    });
+    byId('hdrSearch').addEventListener('keyup', function (e) { if (e.key === 'Enter') { clearTimeout(searchTimer); page = 1; loadHeaders(); } });
+    byId('btnRefreshAll').addEventListener('click', loadHeaders);
+    byId('hdrPrevBtn').addEventListener('click', function () { if (page > 1) { page--; renderHeaders(); } });
+    byId('hdrNextBtn').addEventListener('click', function () { page++; renderHeaders(); });
+
+    byId('headersTable').querySelector('thead').addEventListener('click', function (e) {
+        const th = e.target.closest('th[data-sort]');
+        if (!th) return;
+        const k = th.getAttribute('data-sort');
+        if (sortKey === k) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+        else { sortKey = k; sortDir = 'asc'; }
+        renderHeaders();
+    });
+
+    byId('headersBody').addEventListener('click', function (e) {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const id = parseInt(btn.getAttribute('data-id'), 10);
+        const act = btn.getAttribute('data-act');
+        if (act === 'lines') openHeader(id);
+        else if (act === 'post') postHeader(id);
+        else if (act === 'release') releaseClaim(id);
+        else if (act === 'close') closeHeader(id);
+    });
+
+    byId('btnTriggerJob').addEventListener('click', async function () {
+        const ok = await SaasUI.confirm({
+            title: 'Run AP Posting Cycle Now',
+            message: 'Queue an immediate Background AP Posting cycle on the active environment?',
+            confirmText: 'Run Now'
+        });
+        if (!ok) return;
+        try {
+            const res = await SaasUI.apiPost(urls.triggerJob, {});
+            SaasUI.toast(res.message || (res.ok ? 'Cycle queued.' : 'Trigger failed.'), res.ok ? 'info' : 'danger');
+        } catch (err) {
+            SaasUI.toast('Trigger failed: ' + err.message, 'danger');
+        }
+    });
+
+    byId('chkAllLines').addEventListener('change', function () {
+        const checked = this.checked;
+        document.querySelectorAll('.line-chk').forEach(function (chk) { chk.checked = checked; });
+    });
+
+    byId('btnRetrySel').addEventListener('click', async function () {
+        if (!currentHeaderDocEntry) return;
+        const ids = getSelectedLineIdsCsv();
+        try {
+            const res = await SaasUI.apiPost(urls.retryFailed, { docEntry: currentHeaderDocEntry, lineIdsCsv: ids });
+            SaasUI.toast(res.message || (res.ok ? 'Selected lines queued for retry.' : 'Retry failed.'), res.ok ? 'success' : 'danger');
+            await openHeader(currentHeaderDocEntry);
+        } catch (err) {
+            SaasUI.toast('Retry failed: ' + err.message, 'danger');
+        }
+    });
+
+    byId('btnReleaseClaim').addEventListener('click', function () {
+        if (currentHeaderDocEntry) releaseClaim(currentHeaderDocEntry);
+    });
+
+    byId('btnRemoveSel').addEventListener('click', async function () {
+        if (!currentHeaderDocEntry) return;
+        const ids = getSelectedLineIdsCsv();
+        if (!ids) {
+            SaasUI.toast('Select at least one unposted line to remove.', 'warning');
+            return;
+        }
+        const ok = await SaasUI.confirm({
+            title: 'Remove Selected Lines',
+            message: 'Remove the selected unposted lines from Request #' + currentHeaderDocEntry + '?',
+            danger: true,
+            confirmText: 'Remove'
+        });
+        if (!ok) return;
+        try {
+            const res = await SaasUI.apiPost(urls.removeLines, { docEntry: currentHeaderDocEntry, lineIdsCsv: ids });
+            SaasUI.toast(res.message || (res.ok ? 'Lines removed.' : 'Remove failed.'), res.ok ? 'success' : 'danger');
+            await openHeader(currentHeaderDocEntry);
+        } catch (err) {
+            SaasUI.toast('Remove failed: ' + err.message, 'danger');
+        }
+    });
+
+    byId('btnDryRun').addEventListener('click', async function () {
+        const btn = this;
+        btn.disabled = true;
+        try {
+            const res = await SaasUI.apiGet('@Url.Action("PostingDryRun", "Home")');
+            SaasUI.toast((res.Message || (res.Ok ? 'Dry Run OK' : 'Dry Run Failed')) + ' (' + (res.ElapsedMs || 0) + ' ms)', res.Ok ? 'success' : 'danger');
+        } catch (err) {
+            SaasUI.toast('Dry Run failed: ' + err.message, 'danger');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    function setStripBadge(elId, label, val, okStates, failStates) {
+        const el = byId(elId);
+        if (!el) return;
+        const v = String(val || '-');
+        el.textContent = label + ': ' + v;
+        el.className = 'badge ' + (okStates.indexOf(v) >= 0 ? 'badge-success' : (failStates.indexOf(v) >= 0 ? 'badge-danger' : 'badge-neutral'));
+    }
+
+    async function loadPostingLog() {
+        const body = byId('postingLogBody');
+        const errorsOnly = byId('chkPostingLogErrorsOnly') && byId('chkPostingLogErrorsOnly').checked;
+        const level = errorsOnly ? 'error' : 'all';
+        try {
+            const res = await SaasUI.apiGet(urls.postingLog + '?lines=200&level=' + encodeURIComponent(level));
+            const s = (res && res.Status) || {};
+            setStripBadge('psHangfire', 'Hangfire', s.Hangfire || '-', ['OK'], ['FAIL']);
+            setStripBadge('psSql', 'SQL', s.Sql || '-', ['OK'], ['FAIL']);
+            setStripBadge('psHana', 'HANA', s.Hana || '-', ['OK'], ['FAIL']);
+            setStripBadge('psSl', 'SL', s.Sl || '-', ['OK'], ['FAIL']);
+            setStripBadge('psEnabled', 'Posting', s.PostingEnabled ? 'enabled' : 'off by configuration', ['enabled'], []);
+            if (!s.PostingEnabled && byId('psEnabled')) { byId('psEnabled').className = 'badge badge-warning'; }
+            setStripBadge('psPaused', 'Paused', String(Boolean(s.Paused)), ['false'], ['true']);
+            setStripBadge('psLastRun', 'LastRun', s.LastRun || '-', [], []);
+            setStripBadge('psLastError', 'LastError', s.LastError || '-', ['None'], []);
+            if (byId('postingLogPathInfo') && res && res.LogFile) {
+                byId('postingLogPathInfo').textContent = res.LogFile;
+            }
+            const lines = (res && res.Lines) || [];
+            const logSig = lines.length + '|' + (lines[lines.length - 1] || '');
+            if (logSig !== lastLogSig) {
+                lastLogSig = logSig;
+                body.textContent = lines.length ? lines.join('\n') : 'No posting log entries found.';
+            }
+        } catch (err) {
+            body.textContent = 'Failed to load posting log: ' + err.message;
+        }
+    }
+
+    if (byId('btnPostingLogRefresh')) {
+        byId('btnPostingLogRefresh').addEventListener('click', loadPostingLog);
+    }
+    if (byId('chkPostingLogErrorsOnly')) {
+        byId('chkPostingLogErrorsOnly').addEventListener('change', loadPostingLog);
+    }
+    if (byId('btnPostingCheckNow')) {
+        byId('btnPostingCheckNow').addEventListener('click', async function () {
+            const btn = this;
+            btn.disabled = true;
+            try {
+                const res = await SaasUI.apiGet(urls.postingProcessCheck);
+                SaasUI.toast((res && res.FirstBlocker ? ('Blocker: ' + res.FirstBlocker) : 'Posting check complete'), res && res.Ok ? 'success' : 'warning');
+                await loadPostingLog();
+            } catch (err) {
+                SaasUI.toast('Check failed: ' + err.message, 'danger');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    }
+
+    async function loadPostingHealth() {
+        const body = byId('postingHealthBody');
+        if (!body) return;
+        try {
+            const res = await SaasUI.apiGet(urls.postingHealth);
+            if (byId('postingHealthAsOf') && res && res.CheckedAt) {
+                byId('postingHealthAsOf').textContent = 'Checked at ' + res.CheckedAt;
+            }
+            const checks = (res && res.Checks) || [];
+            const hSig = JSON.stringify(checks);
+            if (hSig === lastHealthSig) return;
+            lastHealthSig = hSig;
+            if (!checks.length) {
+                body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No checks returned.</td></tr>';
+                return;
+            }
+            body.innerHTML = checks.map(function (c) {
+                const st = String(c.Status || 'WARN');
+                const cls = st === 'PASS' ? 'badge-success' : (st === 'FAIL' ? 'badge-danger' : 'badge-warning');
+                return '<tr>' +
+                    '<td class="mono">' + SaasUI.esc(c.Tenant || '-') + '</td>' +
+                    '<td class="mono">' + SaasUI.esc(c.Check || '-') + '</td>' +
+                    '<td><span class="badge ' + cls + '">' + SaasUI.esc(st) + '</span></td>' +
+                    '<td>' + SaasUI.esc(c.Detail || '-') + '</td>' +
+                    '<td>' + SaasUI.esc(c.NextAction || 'None') + '</td>' +
+                    '</tr>';
+            }).join('');
+        } catch (err) {
+            body.innerHTML = '<tr><td colspan="5" style="color:var(--danger);">Failed to load posting health: ' + SaasUI.esc(err.message) + '</td></tr>';
+        }
+    }
+
+    if (byId('btnHealthRefresh')) {
+        byId('btnHealthRefresh').addEventListener('click', loadPostingHealth);
+    }
+
+    async function loadServiceStatus() {
+        if (svcStatusInFlight) return;
+        svcStatusInFlight = true;
+        try {
+            const res = await SaasUI.apiGet(urls.serviceStatus);
+            if (!res || !res.ok || !res.status) return;
+            const st = res.status;
+            const sName = String(st.state || 'Stopped');
+            const badge = byId('svcStatusBadge');
+            if (badge) {
+                const label = st.pendingStart
+                    ? ('PendingStart — draining ' + (st.activeWorkers || 0) + ' in-flight (Stop cancels)')
+                    : (sName === 'Idle' ? 'Idle — waiting for eligible documents' : (sName === 'Degraded' ? 'Degraded — connection recovery' : sName));
+                badge.textContent = 'Service: ' + label;
+                const low = sName.toLowerCase();
+                badge.className = 'badge ' + (low === 'running' || low === 'idle' ? 'badge-success' : (st.pendingStart || low.indexOf('pendingstart') >= 0 || low === 'degraded' || low === 'recovering' || low === 'starting' || low === 'stopping' ? 'badge-warning' : 'badge-neutral'));
+            }
+            if (byId('apKpiWorkers')) byId('apKpiWorkers').textContent = String(st.configuredWorkers || 16);
+            if (byId('apKpiWorkersMeta')) {
+                byId('apKpiWorkersMeta').textContent = (st.configuredWorkers || 16) + ' configured · ' + (st.activeWorkers || 0) + ' active · ' + (st.idleWorkers || 0) + ' idle';
+            }
+        } catch (err) { } finally {
+            svcStatusInFlight = false;
+        }
+    }
+
+    if (byId('btnSvcStart')) {
+        byId('btnSvcStart').addEventListener('click', async function () {
+            const res = await SaasUI.apiPost(urls.startService, {});
+            SaasUI.toast(res.message || 'Service started.', res.ok ? 'success' : 'danger');
+            await loadServiceStatus();
+        });
+    }
+    if (byId('btnSvcStop')) {
+        byId('btnSvcStop').addEventListener('click', async function () {
+            const badge = byId('svcStatusBadge');
+            if (badge) { badge.textContent = 'Service: Stopping...'; badge.className = 'badge badge-warning'; }
+            const res = await SaasUI.apiPost(urls.stopService, {});
+            SaasUI.toast(res.message || 'Stopping... waiting for in-flight posts to finish.', res.ok ? 'warning' : 'danger');
+            await loadServiceStatus();
+        });
+    }
+    if (byId('btnSvcRestart')) {
+        byId('btnSvcRestart').addEventListener('click', async function () {
+            const badge = byId('svcStatusBadge');
+            if (badge) { badge.textContent = 'Service: Stopping...'; badge.className = 'badge badge-warning'; }
+            const res = await SaasUI.apiPost(urls.restartService, {});
+            SaasUI.toast(res.message || 'Stopping and draining in-flight posts before restart...', res.ok ? 'success' : 'danger');
+            await loadServiceStatus();
+        });
+    }
+
+    loadServiceStatus();
+    setInterval(function () { if (!document.hidden) { loadServiceStatus(); } }, 5000);
+
+    loadSummary();
+    loadHeaders();
+    loadPostingLog();
+    loadPostingHealth();
+
+    function renderWorkersThroughputChart(el, list) {
+        if (!el) return;
+        if (!list || !list.length) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:18px;">No RUN_END/RUN_TIMING data in today\'s log yet.</div>'; return; }
+        const w = 360, h = 155, padL = 32, padB = 34, padT = 12;
+        const maxDpm = Math.max(1, ...list.map(x => Number(x.avgDocsPerMin || 0)));
+        const maxTo = Math.max(1, ...list.map(x => Number(x.timeouts || 0)));
+        const slotW = (w - padL - 10) / list.length;
+        const bars = list.map((x, i) => {
+            const bx = padL + i * slotW + 6;
+            const bw = Math.max(8, Math.min(20, (slotW - 14) / 2));
+            const h1 = Math.round(((x.avgDocsPerMin || 0) / maxDpm) * (h - padB - padT));
+            const h2 = Math.round(((x.timeouts || 0) / maxTo) * (h - padB - padT));
+            const y1 = h - padB - h1, y2 = h - padB - h2;
+            const lbl = x.notEnoughData ? (x.workers + 'W*') : (x.workers + 'W');
+            return `<rect x="${bx}" y="${y1}" width="${bw}" height="${h1}" fill="#2563eb" rx="2"><title>${SaasUI.esc(x.label)}: ${x.avgDocsPerMin} docs/min (${x.runs} runs, ${x.docs} docs)</title></rect>` +
+                   `<rect x="${bx + bw + 2}" y="${y2}" width="${bw}" height="${h2}" fill="#dc2626" rx="2"><title>Timeouts: ${x.timeouts}</title></rect>` +
+                   `<text x="${bx + bw}" y="${h - 16}" text-anchor="middle" font-size="10" fill="currentColor">${SaasUI.esc(lbl)}</text>` +
+                   (x.notEnoughData ? `<text x="${bx + bw}" y="${h - 4}" text-anchor="middle" font-size="8" fill="#d97706">not enough data</text>` : '');
+        }).join('');
+        el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:155px;">${bars}</svg>`;
+    }
+
+    function renderTimePerRunChart(el, list) {
+        if (!el) return;
+        if (!list || !list.length) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:18px;">No completed runs in today\'s log yet.</div>'; return; }
+        const w = 360, h = 155, padL = 32, padB = 24, padT = 12;
+        const maxSec = Math.max(1, ...list.map(x => Math.max(Number(x.totalSec || 0), Number(x.avgDocMs || 0) / 1000)));
+        const stepX = list.length > 1 ? (w - padL - 16) / (list.length - 1) : 0;
+        const ptsTotal = list.map((x, i) => `${Math.round(padL + i * stepX)},${Math.round(h - padB - ((x.totalSec || 0) / maxSec) * (h - padB - padT))}`).join(' ');
+        const ptsAvg = list.map((x, i) => `${Math.round(padL + i * stepX)},${Math.round(h - padB - (((x.avgDocMs || 0) / 1000) / maxSec) * (h - padB - padT))}`).join(' ');
+        el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:155px;">` +
+            `<polyline fill="none" stroke="#2563eb" stroke-width="2" points="${ptsTotal}" />` +
+            `<polyline fill="none" stroke="#d97706" stroke-width="2" stroke-dasharray="4,2" points="${ptsAvg}" />` +
+            `<text x="${padL}" y="12" font-size="10" fill="currentColor">Max ${maxSec.toFixed(1)}s (${list.length} runs)</text>` +
+            `</svg>`;
+    }
+
+    function renderStatusBreakdownChart(el, slices, total) {
+        if (!el) return;
+        if (!slices || !slices.length || total <= 0) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:18px;">No documents in summary.</div>'; return; }
+        const r = 48, cx = 62, cy = 66, c = 2 * Math.PI * r;
+        let offset = 0;
+        const arcs = slices.filter(s => s.count > 0).map(s => {
+            const len = (s.count / total) * c;
+            const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="transparent" stroke="${s.color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(c - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"><title>${SaasUI.esc(s.label)}: ${s.count} (${s.pct}%)</title></circle>`;
+            offset += len;
+            return seg;
+        }).join('');
+        const legend = slices.map(s =>
+            `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;margin-bottom:3px;">` +
+            `<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${s.color};margin-right:5px;"></span>${SaasUI.esc(s.label)}</span>` +
+            `<span class="mono">${s.count} (${s.pct}%)</span></div>`
+        ).join('');
+        el.innerHTML = `<div style="display:flex;align-items:center;gap:12px;"><svg viewBox="0 0 124 132" style="width:124px;height:132px;flex-shrink:0;">${arcs}<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">${total}</text></svg><div style="flex:1;">${legend}</div></div>`;
+    }
+
+    function renderWorkersOverTimeChart(el, list) {
+        if (!el) return;
+        if (!list || !list.length) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:18px;">No worker history events in today\'s log yet.</div>'; return; }
+        const w = 360, h = 145, padL = 26, padB = 20, padT = 12;
+        const maxW = Math.max(16, ...list.map(x => Number(x.workers || 0)));
+        const stepX = list.length > 1 ? (w - padL - 12) / (list.length - 1) : 0;
+        const pts = list.map((x, i) => `${Math.round(padL + i * stepX)},${Math.round(h - padB - ((x.workers || 0) / maxW) * (h - padB - padT))}`).join(' ');
+        el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:145px;">` +
+            `<polyline fill="none" stroke="#16a34a" stroke-width="2" points="${pts}" />` +
+            `<text x="${padL}" y="12" font-size="10" fill="currentColor">Peak ${maxW}W · Latest ${list[list.length - 1].workers}W</text>` +
+            `</svg>`;
+    }
+
+    function renderReconciliationChart(el, list, currentHeld) {
+        if (!el) return;
+        if ((!list || !list.length) && !currentHeld) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:18px;">No reconciliation events in today\'s log.</div>'; return; }
+        const rows = list && list.length ? list : [{ date: 'Current', recovered: 0, stillHeld: currentHeld || 0 }];
+        const maxV = Math.max(1, ...rows.map(x => (x.recovered || 0) + (x.stillHeld || 0)));
+        el.innerHTML = rows.map(r => {
+            const recW = Math.round(((r.recovered || 0) / maxV) * 100);
+            const heldW = Math.round(((r.stillHeld || 0) / maxV) * 100);
+            return `<div style="margin-bottom:8px;font-size:11px;">` +
+                `<div style="display:flex;justify-content:space-between;"><span class="mono">${SaasUI.esc(r.date)}</span><span>Recovered: ${r.recovered} · Ambiguous/Held: ${r.stillHeld} (Live held: ${currentHeld || 0})</span></div>` +
+                `<div style="display:flex;height:12px;background:var(--bg-muted,#e2e8f0);border-radius:4px;overflow:hidden;margin-top:3px;">` +
+                `<div style="width:${recW}%;background:#16a34a;"></div><div style="width:${heldW}%;background:#d97706;"></div></div></div>`;
+        }).join('');
+    }
+
+    function renderTimelineStrip(el, list) {
+        if (!el) return;
+        if (!list || !list.length) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:12px;">No SERVICE_START/STOP/RUN_END events logged today.</div>'; return; }
+        el.innerHTML = list.slice().reverse().map(ev => {
+            const cls = ev.stage === 'SERVICE_STOP' || ev.stage === 'RUN_SKIP' ? 'badge-danger' : (ev.stage === 'SERVICE_START' ? 'badge-success' : 'badge-primary');
+            return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--border,#e5e7eb);">` +
+                `<span class="mono" style="font-size:11px;color:var(--text-muted);white-space:nowrap;">${SaasUI.esc((ev.timestamp || '').slice(11, 19))}</span>` +
+                `<span class="badge ${cls}" style="font-size:10px;">${SaasUI.esc(ev.stage)}</span>` +
+                `<span class="mono" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${SaasUI.esc(ev.detail || '')}</span></div>`;
+        }).join('');
+    }
+
+    async function loadDashboardCharts() {
+        try {
+            const res = await SaasUI.apiGet(urls.dashboardCharts);
+            if (!res || !res.ok) return;
+            const sig = JSON.stringify(res);
+            if (sig === lastChartsSig) return;
+            lastChartsSig = sig;
+            if (byId('chartsSourceNote') && res.dataSourceNote) {
+                byId('chartsSourceNote').textContent = res.dataSourceNote + (res.logFileUsed ? ' (' + res.logFileUsed + ')' : '');
+            }
+            renderWorkersThroughputChart(byId('chartWorkersThroughput'), res.workersThroughput || []);
+            renderTimePerRunChart(byId('chartTimePerRun'), res.timePerRun || []);
+            renderStatusBreakdownChart(byId('chartStatusBreakdown'), res.statusBreakdown || [], res.totalStatusDocs || 0);
+            renderWorkersOverTimeChart(byId('chartWorkersOverTime'), res.workersOverTime || []);
+            renderReconciliationChart(byId('chartReconciliation'), res.reconciliationPerDay || [], res.currentUncertainHeld || 0);
+            renderTimelineStrip(byId('chartRunTimeline'), res.timeline || []);
+        } catch (err) { }
+    }
+
+    loadDashboardCharts();
+
+    setInterval(async function () {
+        if (document.hidden || slowPollInFlight) return;
+        slowPollInFlight = true;
+        try {
+            await Promise.all([
+                loadSummary().catch(function () { }),
+                loadDashboardCharts().catch(function () { }),
+                loadHeaders().catch(function () { }),
+                loadPostingLog().catch(function () { }),
+                loadPostingHealth().catch(function () { })
+            ]);
+        } finally {
+            slowPollInFlight = false;
+        }
+    }, 15000);
+})();
+</script>
+}

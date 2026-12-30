@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+early_access: false
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  path_filters:
+    - "!**/*.dll"
+    - "!**/*.exe"
+    - "!**/bin/**"
+    - "!**/obj/**"
+    - "!**/packages/**"
+  path_instructions:
+    - path: "**/*.cs"
+      instructions: |
+        Review C# (.NET Framework 4.7.2 / ASP.NET MVC / Hangfire) code for thread safety,
+        race conditions, proper IDisposable/using resource cleanup, SQL injection,
+        secret/credential redaction in logs, and duplicate SAP Service Layer POST prevention.
+    - path: "**/*.vb"
+      instructions: |
+        Review VB.NET code for exception handling, resource disposal, and Service Layer session safety.
+        Do not suggest modifying Service1.vb.
+    - path: "**/*.sql"
+      instructions: |
+        Review SAP HANA SQLScript stored procedures and queries for transaction safety,
+        atomic row-level locking, NULL/empty-string handling, and preserved parameter signatures.
+    - path: "**/Views/**/*.cshtml"
+      instructions: |
+        Review Razor views and inline JavaScript for XSS, CSRF, and responsive layout issues.
+chat:
+  auto_reply: true

@@ -1,0 +1,6 @@
+﻿{
+    "desiredState":  "stopped",
+    "changedBy":  "OperatorCheck",
+    "changedAtUtc":  "2026-12-23T12:04:52.9879964Z",
+    "note":  "Kept stopped during IIS Express URL verification"
+}

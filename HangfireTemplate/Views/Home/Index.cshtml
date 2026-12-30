@@ -1,0 +1,593 @@
+@model HangfireTemplate.Models.APInvoiceDashboardViewModel
+@{
+    ViewBag.Title = "Dashboard";
+}
+
+<div class="grid" style="gap:16px;">
+    <!-- Top Controls Bar -->
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="badge @(Model.IsStopped ? "badge-danger" : "badge-success")" id="opBadge">
+                Operator: @(Model.IsStopped ? "STOPPED" : "RUNNING")
+            </span>
+            <span class="field-help" id="lastUpdatedLbl">Last updated: loading...</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="btnAutoRefreshToggle">Pause Auto-Refresh (10s)</button>
+            <button type="button" class="btn btn-sm" id="btnManualRefresh">Refresh</button>
+            <button type="button" class="btn btn-success btn-sm" id="btnOpStart" @(!Model.IsStopped ? "disabled" : "")>Start</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btnOpStop" @(Model.IsStopped ? "disabled" : "")>Stop</button>
+        </div>
+    </div>
+
+    <!-- Clickable KPI Tiles -->
+    <div class="grid grid-kpi">
+        <button type="button" class="kpi-tile" id="tileEnv">
+            <div class="kpi-label">Active Environment</div>
+            <div class="kpi-value" id="kpiEnv"><div class="skeleton" style="width:70px;"></div></div>
+            <div class="kpi-sub" id="kpiEnvVer">-</div>
+        </button>
+        <button type="button" class="kpi-tile" id="tileServers">
+            <div class="kpi-label">Hangfire Servers</div>
+            <div class="kpi-value" id="kpiServers"><div class="skeleton" style="width:60px;"></div></div>
+            <div class="kpi-sub" id="kpiServerSts">-</div>
+        </button>
+        <button type="button" class="kpi-tile" id="tileWorkers">
+            <div class="kpi-label">Workers (Cfg / Act)</div>
+            <div class="kpi-value" id="kpiWorkers"><div class="skeleton" style="width:70px;"></div></div>
+            <div class="kpi-sub" id="kpiWorkerNote">Click for server list</div>
+        </button>
+        <button type="button" class="kpi-tile" id="tileQueues">
+            <div class="kpi-label">Queues</div>
+            <div class="kpi-value" id="kpiQueues"><div class="skeleton" style="width:80px;"></div></div>
+            <div class="kpi-sub">Click for queue depths</div>
+        </button>
+        <button type="button" class="kpi-tile" id="tileRunPend">
+            <div class="kpi-label">Running / Pending</div>
+            <div class="kpi-value" id="kpiRunPend"><div class="skeleton" style="width:60px;"></div></div>
+            <div class="kpi-sub">Click for active jobs</div>
+        </button>
+        <button type="button" class="kpi-tile" id="tileFailed">
+            <div class="kpi-label">Failed (24h / Total)</div>
+            <div class="kpi-value" id="kpiFailed"><div class="skeleton" style="width:80px;"></div></div>
+            <div class="kpi-sub">Click to retry or delete</div>
+        </button>
+    </div>
+
+    <!-- AP Invoice Processing Card -->
+    <div class="card">
+        <div class="card-header">
+            <span>AP Invoice Processing</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <span class="badge" id="apStatusBadge">-</span>
+                <button type="button" class="btn btn-primary btn-sm" id="btnRunApCycle" @(Model.IsStopped ? "disabled" : "")>Run AP Cycle</button>
+                <a href="@Url.Action("Index", "BackgroundAp")" class="btn btn-sm">Open Monitor</a>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
+                <div><div class="kpi-label">Schedule</div><div class="mono" id="apCron">-</div></div>
+                <div><div class="kpi-label">Batch / Workers</div><div id="apBatchW">-</div></div>
+                <div><div class="kpi-label">Posted</div><div style="color:var(--success);font-weight:700;" id="apPosted">-</div></div>
+                <div><div class="kpi-label">Pending</div><div style="color:var(--warning);font-weight:700;" id="apPending">-</div></div>
+                <div><div class="kpi-label">Failed</div><div style="color:var(--danger);font-weight:700;" id="apFailed">-</div></div>
+                <div><div class="kpi-label">Uncertain (Held)</div><div style="color:var(--warning);font-weight:700;" id="apUncertain">-</div></div>
+                <div><div class="kpi-label">Last Duration</div><div id="apDur">-</div></div>
+            </div>
+            <div style="margin-top:12px;font-size:12px;color:var(--text-muted);">
+                Last Execution: <button type="button" class="btn btn-sm" id="btnLastExecDetails" style="padding:2px 8px;">Not recorded</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Background Processing Activity Table -->
+    <div class="card">
+        <div class="card-header" style="flex-wrap:wrap;">
+            <span>Recent Background Processing Activity</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input type="text" id="actSearch" class="input" placeholder="Search Exec ID or status..." style="width:200px;" />
+                <select id="actStatusFilter" class="select" style="width:150px;">
+                    <option value="">All Statuses</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="PARTIAL">PARTIAL</option>
+                    <option value="ERROR">ERROR</option>
+                    <option value="IDLE">IDLE</option>
+                    <option value="DISABLED_BY_CONFIG">DISABLED_BY_CONFIG</option>
+                </select>
+                <a href="@Url.Action("Index", "BackgroundAp")" class="btn btn-sm">View Full Execution Drill-Down</a>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="saas-table">
+                <thead>
+                    <tr>
+                        <th class="sortable" data-sort="execId">Exec / Job ID</th>
+                        <th class="sortable" data-sort="env">Environment</th>
+                        <th class="sortable" data-sort="start">Start (UTC)</th>
+                        <th class="sortable" data-sort="durationMs">Duration (ms)</th>
+                        <th class="sortable" data-sort="processed">Processed (OK/Fail)</th>
+                        <th class="sortable" data-sort="status">Status</th>
+                    </tr>
+                </thead>
+                <tbody id="actBody">
+                    <tr><td colspan="6"><div class="skeleton"></div></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="pagination">
+            <span id="actPageInfo">0 records</span>
+            <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-sm" id="actPrev">Prev</button>
+                <button type="button" class="btn btn-sm" id="actNext">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Posting Overview v2 (matching AP_Home_Preview_v2.html, live from HANA Q1-Q7 + C1-C4) -->
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;">
+        <div class="card" style="border-top:3px solid var(--primary,#2a78d6);padding:16px;"><div class="kpi-label">Total documents</div><div class="kpi-value" id="v2Tot">-</div><div class="kpi-sub" id="homeAutoWorkersBadge">Auto workers: -</div></div>
+        <div class="card" style="border-top:3px solid var(--success,#0ca30c);padding:16px;"><div class="kpi-label">Posted</div><div class="kpi-value" style="color:var(--success,#0ca30c);" id="v2Posted">-</div><div class="kpi-sub" id="v2PostedPct">-</div></div>
+        <div class="card" style="border-top:3px solid var(--danger,#d03b3b);padding:16px;"><div class="kpi-label">Failed</div><div class="kpi-value" style="color:var(--danger,#d03b3b);" id="v2Failed">-</div><div class="kpi-sub" id="v2FailedPct">check SAP before retry</div></div>
+        <div class="card" style="border-top:3px solid var(--warning,#fab219);padding:16px;"><div class="kpi-label">Waiting</div><div class="kpi-value" style="color:var(--warning,#fab219);" id="v2Waiting">-</div><div class="kpi-sub">processing or queued</div></div>
+    </div>
+
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;">
+        <div class="card"><div class="card-header"><span>Document status (Q1)</span></div><div id="v2StatusDonut" style="padding:14px;"></div></div>
+        <div class="card"><div class="card-header"><span>Requests · select one for its documents (Q2)</span></div><div id="v2ReqBars" style="padding:14px;"></div></div>
+    </div>
+
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+        <div class="card"><div class="card-header"><span>Failure reasons (Q3)</span></div><div id="v2FailDonut" style="padding:14px;"></div></div>
+        <div class="card"><div class="card-header"><span>Posted per hour, today (Q5)</span></div><div id="v2HourBars" style="padding:14px;"></div></div>
+        <div class="card"><div class="card-header"><span>Posted per day, last 14 days (Q4)</span></div><div id="v2DayBars" style="padding:14px;"></div></div>
+        <div class="card"><div class="card-header"><span>Posting time per invoice (Q6)</span></div><div id="v2BucketBars" style="padding:14px;"></div></div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><span>Top suppliers by GRPO value posted (Q7 · loaded once per page open)</span></div>
+        <div id="v2TopSuppliers" style="padding:14px;"></div>
+    </div>
+
+    <div class="card" id="v2DetailCard">
+        <div class="card-header">
+            <span id="v2DetailTitle">Document detail</span>
+            <a href="#" id="v2DetailFullLink" class="btn btn-sm" style="display:none;">Open Full Paged Detail</a>
+        </div>
+        <div class="table-wrap" style="overflow-x:auto;max-height:420px;overflow-y:auto;">
+            <table class="saas-table">
+                <thead><tr><th>Line</th><th>GRPO</th><th>AP DocEntry</th><th>AP DocNum</th><th>GRPO lines</th><th>Seconds</th><th>Time</th><th>Status</th><th>Error</th></tr></thead>
+                <tbody id="v2DetailBody"><tr><td colspan="9" style="color:var(--text-muted);text-align:center;">Select a request above to inspect its documents.</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" id="v2AccuracyCard">
+        <div class="card-header">
+            <span>Accuracy check (C1-C4 · read-only, runs only when clicked)</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btnRunAccuracyCheck">Run Accuracy Check</button>
+        </div>
+        <div id="v2AccuracyBody" style="padding:14px;color:var(--text-muted);">Click "Run Accuracy Check" to execute C1-C4 read-only diagnostics against HANA.</div>
+    </div>
+</div>
+
+@section scripts {
+<script>
+(function () {
+    var cfgData = null, rtData = null, execRows = [], autoOn = true, timer = null, refreshInFlight = false, lastActivitySig = '';
+    var sortCol = 'start', sortAsc = false, page = 1, pageSize = 8;
+
+    function refreshAll() {
+        if (refreshInFlight) return;
+        refreshInFlight = true;
+        Promise.all([
+            SaasUI.apiGet('@Url.Action("State", "Config")').catch(function () { return null; }),
+            SaasUI.apiGet('@Url.Action("Summary", "BackgroundAp")').catch(function () { return null; }),
+            SaasUI.apiGet('@Url.Action("Telemetry", "BackgroundAp")').catch(function () { return null; })
+        ]).then(function (arr) {
+            var stRes = arr[0], sumRes = arr[1], telRes = arr[2];
+            if (stRes && stRes.ok && stRes.state) {
+                cfgData = stRes.state;
+                rtData = stRes.runtime || {};
+                var env = cfgData.ActiveEnvironment || 'TEST';
+                var active = env === 'LIVE' ? cfgData.Live : cfgData.Test;
+                var stats = rtData.stats || {};
+                document.getElementById('kpiEnv').textContent = env;
+                document.getElementById('kpiEnv').style.color = env === 'LIVE' ? 'var(--live-accent)' : 'var(--test-accent)';
+                document.getElementById('kpiEnvVer').textContent = 'Applied v' + active.AppliedVersion + ' / Config v' + active.ConfigVersion;
+                document.getElementById('kpiServers').textContent = rtData.activeServerCount != null ? rtData.activeServerCount : 0;
+                document.getElementById('kpiServerSts').textContent = rtData.serverStatus || '-';
+                document.getElementById('kpiWorkers').textContent = active.Workers.ConfiguredWorkerCount + ' / ' + (rtData.actualWorkerSlots || 0);
+                document.getElementById('kpiWorkerNote').textContent = active.RestartRequired ? 'Restart required' : 'Active server workers';
+                document.getElementById('kpiQueues').textContent = (rtData.queues || []).map(function (q) { return q.name; }).join(', ') || 'default';
+                document.getElementById('kpiRunPend').textContent = (stats.processing || 0) + ' / ' + (stats.enqueued || 0);
+                document.getElementById('kpiFailed').textContent = (stats.failedLast24h || 0) + ' / ' + (stats.failed || 0);
+
+                var ap = active.ApProcessing || {};
+                document.getElementById('apStatusBadge').textContent = ap.PostingEnabled ? 'Enabled' : 'Disabled';
+                document.getElementById('apStatusBadge').className = 'badge ' + (ap.PostingEnabled ? 'badge-success' : 'badge-warning');
+                document.getElementById('apCron').textContent = active.Scheduling.ApCron || '-';
+                document.getElementById('apBatchW').textContent = ap.BatchSize + ' / ' + ap.MaxParallelPostingWorkers;
+            }
+            if (sumRes && sumRes.ok && sumRes.summary) {
+                var s = sumRes.summary;
+                document.getElementById('apPosted').textContent = s.successDocs != null ? s.successDocs : 0;
+                document.getElementById('apPending').textContent = s.pendingDocs != null ? s.pendingDocs : 0;
+                var confFail = s.confirmedFailedDocs != null ? s.confirmedFailedDocs : (s.failedDocs != null ? s.failedDocs : 0);
+                document.getElementById('apFailed').textContent = confFail;
+                var uncEl = document.getElementById('apUncertain');
+                if (uncEl) uncEl.textContent = s.uncertainDocs != null ? s.uncertainDocs : 0;
+            }
+            if (telRes && telRes.ok && telRes.data) {
+                execRows = (telRes.data.executions || []).map(function (e) {
+                    return {
+                        execId: e.execId,
+                        env: (cfgData && cfgData.ActiveEnvironment) || 'TEST',
+                        start: e.startUtc || e.firstLogTs || '',
+                        durationMs: e.durationMs != null ? e.durationMs : 0,
+                        processed: e.processed || 0,
+                        ok: e.ok || 0,
+                        failed: e.failed || 0,
+                        status: e.status || 'RECORDED',
+                        raw: e
+                    };
+                });
+                if (execRows.length) {
+                    var latest = execRows[0];
+                    document.getElementById('apDur').textContent = latest.durationMs + ' ms';
+                    document.getElementById('btnLastExecDetails').textContent = latest.start + ' (' + latest.status + ')';
+                }
+                renderActivity();
+            }
+            document.getElementById('lastUpdatedLbl').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
+        }).catch(function () { }).then(function () {
+            refreshInFlight = false;
+        });
+    }
+
+    function renderActivity() {
+        var q = (document.getElementById('actSearch').value || '').toLowerCase();
+        var st = document.getElementById('actStatusFilter').value || '';
+        var filtered = execRows.filter(function (r) {
+            if (st && r.status !== st) return false;
+            if (q && (r.execId + ' ' + r.status + ' ' + r.env).toLowerCase().indexOf(q) < 0) return false;
+            return true;
+        });
+        filtered.sort(function (a, b) {
+            var va = a[sortCol], vb = b[sortCol];
+            if (va < vb) return sortAsc ? -1 : 1;
+            if (va > vb) return sortAsc ? 1 : -1;
+            return 0;
+        });
+        var total = filtered.length;
+        var maxP = Math.max(1, Math.ceil(total / pageSize));
+        if (page > maxP) page = maxP;
+        var slice = filtered.slice((page - 1) * pageSize, page * pageSize);
+        var actSig = JSON.stringify(slice.map(function (r) { return [r.execId, r.env, r.start, r.durationMs, r.processed, r.ok, r.failed, r.status]; })) + '|' + page + '|' + maxP + '|' + total;
+        if (actSig === lastActivitySig) return;
+        lastActivitySig = actSig;
+        var body = document.getElementById('actBody');
+        if (!slice.length) {
+            body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">No matching execution records.</td></tr>';
+        } else {
+            body.innerHTML = slice.map(function (r, idx) {
+                var badgeCls = r.status === 'COMPLETED' ? 'badge-success' : (r.status.indexOf('ERR') >= 0 || r.status.indexOf('FAIL') >= 0 ? 'badge-danger' : 'badge-warning');
+                return '<tr style="cursor:pointer;" data-idx="' + idx + '">' +
+                    '<td class="mono">' + SaasUI.esc(r.execId) + '</td>' +
+                    '<td><span class="badge ' + (r.env === 'LIVE' ? 'badge-live' : 'badge-test') + '">' + SaasUI.esc(r.env) + '</span></td>' +
+                    '<td class="mono">' + SaasUI.esc(r.start) + '</td>' +
+                    '<td>' + r.durationMs + '</td>' +
+                    '<td>' + r.processed + ' (' + r.ok + ' / ' + r.failed + ')</td>' +
+                    '<td><span class="badge ' + badgeCls + '">' + SaasUI.esc(r.status) + '</span></td>' +
+                    '</tr>';
+            }).join('');
+            Array.prototype.forEach.call(body.querySelectorAll('tr[data-idx]'), function (tr) {
+                tr.addEventListener('click', function () {
+                    var item = slice[parseInt(tr.getAttribute('data-idx'), 10)];
+                    openExecModal(item.raw);
+                });
+            });
+        }
+        document.getElementById('actPageInfo').textContent = 'Page ' + page + ' of ' + maxP + ' (' + total + ' records)';
+        document.getElementById('actPrev').disabled = page <= 1;
+        document.getElementById('actNext').disabled = page >= maxP;
+    }
+
+    function openExecModal(e) {
+        if (!e) return;
+        var wHtml = (e.workers || []).map(function (w) {
+            return '<tr><td>W' + SaasUI.esc(w.workerId) + '</td><td>' + w.durationMs + ' ms</td><td>' + w.processed + ' (' + w.ok + '/' + w.failed + ')</td><td>' + w.avgPostMs + ' ms</td></tr>';
+        }).join('') || '<tr><td colspan="4">No worker telemetry recorded.</td></tr>';
+        var html = '<div class="grid" style="gap:10px;">' +
+            '<div><strong>Exec ID:</strong> <span class="mono">' + SaasUI.esc(e.execId) + '</span> &bull; <strong>Status:</strong> ' + SaasUI.esc(e.status) + '</div>' +
+            '<div><strong>DB Calls:</strong> ' + (e.dbCalls || 0) + ' (' + (e.dbMs || 0) + ' ms) &bull; <strong>Login:</strong> ' + (e.loginMs || 0) + ' ms &bull; <strong>Post&amp;Save:</strong> ' + (e.postAndSaveMs || 0) + ' ms</div>' +
+            '<div class="table-wrap"><table class="saas-table"><thead><tr><th>Worker</th><th>Duration</th><th>Processed</th><th>Avg POST</th></tr></thead><tbody>' + wHtml + '</tbody></table></div>' +
+            '</div>';
+        SaasUI.openModal('Execution Drill-Down', html);
+    }
+
+    function openServersModal() {
+        var list = (rtData && rtData.servers) || [];
+        var rows = list.map(function (s) {
+            return '<tr><td class="mono">' + SaasUI.esc(s.name) + '</td><td>' + s.workersCount + '</td><td>' + SaasUI.esc((s.queues || []).join(', ')) + '</td><td class="mono">' + SaasUI.esc(s.startedAtUtc) + '</td><td class="mono">' + SaasUI.esc(s.heartbeatUtc) + '</td></tr>';
+        }).join('') || '<tr><td colspan="5">No active Hangfire servers.</td></tr>';
+        SaasUI.openModal('Hangfire Servers & Workers', '<div class="table-wrap"><table class="saas-table"><thead><tr><th>Server</th><th>Workers</th><th>Queues</th><th>Started (UTC)</th><th>Heartbeat (UTC)</th></tr></thead><tbody>' + rows + '</tbody></table></div>');
+    }
+
+    function openFailedModal(only24h, q) {
+        var list = (rtData && rtData.failedJobs) || [];
+        var filtered = list.filter(function (j) {
+            if (only24h && !j.isLast24h) return false;
+            if (q && (j.id + ' ' + j.jobName + ' ' + j.reason).toLowerCase().indexOf(q.toLowerCase()) < 0) return false;
+            return true;
+        });
+        var rows = filtered.map(function (j) {
+            return '<tr><td class="mono">' + SaasUI.esc(j.id) + '</td><td>' + SaasUI.esc(j.jobName) + '</td><td style="white-space:normal;max-width:240px;">' + SaasUI.esc(j.reason) + '</td><td class="mono">' + SaasUI.esc(j.failedAtUtc) + '</td>' +
+                '<td style="display:flex;gap:4px;">' +
+                '<button type="button" class="btn btn-primary btn-sm" onclick="window.__retryHf(\'' + SaasUI.esc(j.id) + '\')">Retry</button>' +
+                '<button type="button" class="btn btn-danger btn-sm" onclick="window.__delHf(\'' + SaasUI.esc(j.id) + '\')">Delete</button>' +
+                '</td></tr>';
+        }).join('') || '<tr><td colspan="5">No failed jobs in selected filter.</td></tr>';
+
+        var controls = '<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;">' +
+            '<input type="text" id="mdlFailSearch" class="input" placeholder="Search failed jobs..." value="' + SaasUI.esc(q || '') + '" style="width:220px;" />' +
+            '<label style="display:flex;align-items:center;gap:6px;font-size:12px;"><input type="checkbox" id="mdlFail24" ' + (only24h ? 'checked' : '') + ' /> Last 24 hours only</label>' +
+            '</div>';
+        SaasUI.openModal('Failed Hangfire Jobs', controls + '<div class="table-wrap"><table class="saas-table"><thead><tr><th>ID</th><th>Job</th><th>Reason</th><th>Failed (UTC)</th><th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>');
+        document.getElementById('mdlFailSearch').oninput = function (ev) { openFailedModal(document.getElementById('mdlFail24').checked, ev.target.value); };
+        document.getElementById('mdlFail24').onchange = function (ev) { openFailedModal(ev.target.checked, document.getElementById('mdlFailSearch').value); };
+    }
+
+    window.__retryHf = function (id) {
+        SaasUI.apiPost('@Url.Action("RetryHangfireJob", "Config")', { jobId: id }).then(function (r) {
+            SaasUI.toast(r.message, r.ok ? 'success' : 'danger');
+            refreshAll();
+            SaasUI.closeModal();
+        });
+    };
+    window.__delHf = function (id) {
+        SaasUI.apiPost('@Url.Action("DeleteHangfireJob", "Config")', { jobId: id }).then(function (r) {
+            SaasUI.toast(r.message, r.ok ? 'success' : 'danger');
+            refreshAll();
+            SaasUI.closeModal();
+        });
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('tileEnv').onclick = function () {
+            if (!cfgData) return;
+            var env = cfgData.ActiveEnvironment || 'TEST';
+            var active = env === 'LIVE' ? cfgData.Live : cfgData.Test;
+            var html = '<p><strong>Active Environment:</strong> ' + SaasUI.esc(env) + '</p>' +
+                '<p><strong>Config Version:</strong> v' + active.ConfigVersion + ' (Applied v' + active.AppliedVersion + ')</p>' +
+                '<p><strong>Last DB Test:</strong> ' + SaasUI.esc(active.Database.LastTestResult || 'Not tested') + '</p>';
+            SaasUI.openModal('Environment Status', html, '<a href="@Url.Action("Index", "Config")" class="btn btn-primary btn-sm">Open Configuration</a><button type="button" class="btn btn-sm" onclick="SaasUI.closeModal()">Close</button>');
+        };
+        document.getElementById('tileServers').onclick = openServersModal;
+        document.getElementById('tileWorkers').onclick = openServersModal;
+        document.getElementById('tileQueues').onclick = function () {
+            var q = (rtData && rtData.queues) || [];
+            var rows = q.map(function (x) { return '<tr><td>' + SaasUI.esc(x.name) + '</td><td>' + x.length + '</td><td>' + (x.fetched || 0) + '</td></tr>'; }).join('') || '<tr><td colspan="3">No queues</td></tr>';
+            SaasUI.openModal('Hangfire Queues', '<div class="table-wrap"><table class="saas-table"><thead><tr><th>Queue</th><th>Enqueued</th><th>Fetched</th></tr></thead><tbody>' + rows + '</tbody></table></div>');
+        };
+        document.getElementById('tileRunPend').onclick = function () {
+            var run = (rtData && rtData.runningJobs) || [], pend = (rtData && rtData.pendingJobs) || [];
+            var rHtml = run.map(function (j) { return '<tr><td>Running</td><td class="mono">' + SaasUI.esc(j.id) + '</td><td>' + SaasUI.esc(j.jobName) + '</td><td class="mono">' + SaasUI.esc(j.startedAtUtc) + '</td></tr>'; }).join('');
+            var pHtml = pend.map(function (j) { return '<tr><td>Pending</td><td class="mono">' + SaasUI.esc(j.id) + '</td><td>' + SaasUI.esc(j.jobName) + '</td><td class="mono">' + SaasUI.esc(j.enqueuedAtUtc) + '</td></tr>'; }).join('');
+            SaasUI.openModal('Running & Pending Jobs', '<div class="table-wrap"><table class="saas-table"><thead><tr><th>State</th><th>ID</th><th>Job</th><th>Time (UTC)</th></tr></thead><tbody>' + (rHtml + pHtml || '<tr><td colspan="4">No running or pending jobs.</td></tr>') + '</tbody></table></div>');
+        };
+        document.getElementById('tileFailed').onclick = function () { openFailedModal(true, ''); };
+        document.getElementById('btnLastExecDetails').onclick = function () { if (execRows.length) openExecModal(execRows[0].raw); };
+
+        document.getElementById('btnOpStart').onclick = function () {
+            SaasUI.confirm({ title: 'Start Background Processing', message: 'Resume scheduled background AP jobs?' }).then(function (ok) {
+                if (!ok) return;
+                SaasUI.apiPost('@Url.Action("StartService", "Home")', {}).then(function () { window.location.reload(); });
+            });
+        };
+        document.getElementById('btnOpStop').onclick = function () {
+            SaasUI.confirm({ title: 'Stop Background Processing', message: 'Stop all scheduled background AP jobs until Start is clicked?', danger: true, confirmText: 'Stop' }).then(function (ok) {
+                if (!ok) return;
+                SaasUI.apiPost('@Url.Action("StopService", "Home")', {}).then(function () { window.location.reload(); });
+            });
+        };
+        document.getElementById('btnRunApCycle').onclick = function () {
+            SaasUI.confirm({ title: 'Run AP Cycle Now', message: 'Trigger an immediate AP posting cycle in Hangfire?' }).then(function (ok) {
+                if (!ok) return;
+                SaasUI.apiPost('@Url.Action("TriggerJobNow", "BackgroundAp")', {}).then(function (res) {
+                    SaasUI.toast(res.message || 'Cycle triggered.', res.ok ? 'success' : 'danger');
+                    setTimeout(refreshAll, 1500);
+                });
+            });
+        };
+
+        document.getElementById('actSearch').oninput = function () { page = 1; renderActivity(); };
+        document.getElementById('actStatusFilter').onchange = function () { page = 1; renderActivity(); };
+        document.getElementById('actPrev').onclick = function () { if (page > 1) { page--; renderActivity(); } };
+        document.getElementById('actNext').onclick = function () { page++; renderActivity(); };
+        Array.prototype.forEach.call(document.querySelectorAll('th.sortable'), function (th) {
+            th.onclick = function () {
+                var c = th.getAttribute('data-sort');
+                if (sortCol === c) sortAsc = !sortAsc; else { sortCol = c; sortAsc = true; }
+                renderActivity();
+            };
+        });
+
+        document.getElementById('btnManualRefresh').onclick = function () { refreshAll(); pollOverviewV2(); };
+        document.getElementById('btnAutoRefreshToggle').onclick = function () {
+            autoOn = !autoOn;
+            this.textContent = autoOn ? 'Pause Auto-Refresh (15s)' : 'Resume Auto-Refresh';
+        };
+
+        var overviewInFlight = false;
+        var lastOverviewSig = '';
+        var selectedDetailDocEntry = 0;
+        var overviewUrl = '@Url.Action("HomeOverviewV2", "BackgroundAp")';
+        var topSuppUrl = '@Url.Action("TopSuppliers", "BackgroundAp")';
+        var detailDataUrl = '@Url.Action("RequestDetailData", "BackgroundAp")';
+        var detailPageUrl = '@Url.Action("RequestDetail", "BackgroundAp")';
+        var accuracyUrl = '@Url.Action("AccuracyCheck", "BackgroundAp")';
+
+        function renderDonut(el, parts, err, midText, subLabel) {
+            if (!el) return;
+            if (err) { el.innerHTML = '<div style="color:var(--danger);font-size:12px;">' + SaasUI.esc(err) + '</div>'; return; }
+            var total = (parts || []).reduce(function (s, p) { return s + (p.value || 0); }, 0);
+            if (!total) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;">no data</div>'; return; }
+            var at = 25, segs = '';
+            parts.forEach(function (p) {
+                var v = (p.value / total) * 100;
+                if (v > 0) segs += '<circle r="15.915" cx="21" cy="21" fill="none" stroke="' + p.color + '" stroke-width="6" stroke-dasharray="' + Math.max(v - 0.6, 0).toFixed(2) + ' ' + (100 - Math.max(v - 0.6, 0)).toFixed(2) + '" stroke-dashoffset="' + at.toFixed(2) + '"><title>' + SaasUI.esc(p.label) + ': ' + p.value + '</title></circle>';
+                at -= v;
+            });
+            var leg = parts.map(function (p) {
+                return '<div style="display:flex;gap:8px;align-items:center;padding:2px 0;font-size:12px;"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + p.color + ';"></i><span>' + SaasUI.esc(p.label) + '</span><b style="margin-left:auto;">' + p.value + '</b></div>';
+            }).join('');
+            el.innerHTML = '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;"><svg viewBox="0 0 42 42" style="width:136px;height:136px;flex-shrink:0;">' + segs + '<text x="21" y="21.5" text-anchor="middle" font-size="6.5" font-weight="600" fill="currentColor">' + SaasUI.esc(midText) + '</text><text x="21" y="26.5" text-anchor="middle" font-size="3" fill="currentColor">' + SaasUI.esc(subLabel) + '</text></svg><div style="flex:1;min-width:120px;">' + leg + '</div></div>';
+        }
+
+        function renderCols(el, rows, labelKey, valKey, err, suffix) {
+            if (!el) return;
+            if (err) { el.innerHTML = '<div style="color:var(--danger);font-size:12px;">' + SaasUI.esc(err) + '</div>'; return; }
+            if (!rows || !rows.length) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;">no data</div>'; return; }
+            var maxV = Math.max(1, Math.max.apply(null, rows.map(function (r) { return Number(r[valKey] || 0); })));
+            var colsHtml = rows.map(function (r) {
+                var v = Number(r[valKey] || 0);
+                var pct = Math.max(2, Math.round((v / maxV) * 85));
+                return '<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;">' + v + '<i style="width:100%;max-width:34px;height:' + pct + '%;background:var(--primary,#2a78d6);border-radius:4px 4px 0 0;margin-top:4px;" title="' + SaasUI.esc(String(r[labelKey]) + (suffix || '') + ': ' + v) + '"></i></div>';
+            }).join('');
+            var labsHtml = rows.map(function (r) {
+                return '<div style="flex:1;text-align:center;font-size:10px;color:var(--text-muted);padding-top:4px;overflow:hidden;text-overflow:ellipsis;">' + SaasUI.esc(String(r[labelKey]) + (suffix || '')) + '</div>';
+            }).join('');
+            el.innerHTML = '<div style="display:flex;align-items:flex-end;gap:8px;height:150px;border-bottom:1px solid var(--border,#e5e9f0);">' + colsHtml + '</div><div style="display:flex;gap:8px;">' + labsHtml + '</div>';
+        }
+
+        function loadInlineDetail(docEntry) {
+            selectedDetailDocEntry = docEntry;
+            var body = document.getElementById('v2DetailBody');
+            var lnk = document.getElementById('v2DetailFullLink');
+            if (lnk) { lnk.href = detailPageUrl + '?docEntry=' + docEntry; lnk.style.display = ''; }
+            SaasUI.apiGet(detailDataUrl + '?docEntry=' + encodeURIComponent(docEntry) + '&page=1&pageSize=100').then(function (res) {
+                if (!res || !res.ok) {
+                    body.innerHTML = '<tr><td colspan="9" style="color:var(--danger);text-align:center;">' + SaasUI.esc((res && res.message) || 'Failed to load request detail.') + '</td></tr>';
+                    return;
+                }
+                var t = res.totals || {}, h = res.header || {};
+                document.getElementById('v2DetailTitle').textContent = (h.reqNo || ('BGAP-' + docEntry)) + ' · ' + (t.posted || 0) + ' posted, ' + (t.failed || 0) + ' failed of ' + (t.total || 0);
+                var rows = res.rows || [];
+                body.innerHTML = rows.length ? rows.map(function (r) {
+                    return '<tr><td class="mono">' + r.lineId + '</td><td class="mono">' + r.srcDocEntry + '</td><td class="mono">' + SaasUI.esc(r.apDocEntry || '-') + '</td><td class="mono">' + SaasUI.esc(r.apDocNum || '-') + '</td><td class="mono">' + (r.grpoLineCount || 0) + '</td><td class="mono">' + Number(r.sec || 0).toFixed(1) + '</td><td class="mono">' + SaasUI.esc(r.postedAt || '-') + '</td><td>' + SaasUI.esc(r.status || '-') + '</td><td style="color:var(--danger);font-size:11px;">' + SaasUI.esc(r.errMsg || '') + '</td></tr>';
+                }).join('') : '<tr><td colspan="9" style="color:var(--text-muted);text-align:center;">no data</td></tr>';
+            }).catch(function (e) {
+                body.innerHTML = '<tr><td colspan="9" style="color:var(--danger);text-align:center;">' + SaasUI.esc(e.message) + '</td></tr>';
+            });
+        }
+
+        function pollOverviewV2() {
+            if (overviewInFlight) return;
+            overviewInFlight = true;
+            SaasUI.apiGet(overviewUrl).then(function (res) {
+                if (!res || !res.ok) return;
+                var sig = JSON.stringify(res);
+                if (sig === lastOverviewSig) return;
+                lastOverviewSig = sig;
+
+                var tot = res.totals || {};
+                var svc = res.service || {};
+                var awBadge = document.getElementById('homeAutoWorkersBadge');
+                if (awBadge) awBadge.textContent = 'Auto workers: ' + (svc.lastAutoWorkersReason || (svc.lastAutoWorkers ? (svc.lastAutoWorkers + 'W') : '-'));
+                var T = tot.total || 0, P = tot.posted || 0, F = tot.failed || 0, W = tot.waiting || 0;
+                document.getElementById('v2Tot').textContent = String(T);
+                document.getElementById('v2Posted').textContent = String(P);
+                document.getElementById('v2PostedPct').textContent = T > 0 ? ((P / T * 100).toFixed(1) + '% of total') : '0%';
+                document.getElementById('v2Failed').textContent = String(F);
+                document.getElementById('v2Waiting').textContent = String(W);
+
+                var q1 = (res.q1Status || []).map(function (x) {
+                    var c = x.status === 'Posted' ? '#0ca30c' : (x.status === 'Failed' ? '#d03b3b' : (x.status === 'Processing' ? '#2a78d6' : '#fab219'));
+                    return { label: x.status, value: x.docs, color: c };
+                });
+                renderDonut(document.getElementById('v2StatusDonut'), q1, res.q1Error, T > 0 ? (Math.round(P / T * 100) + '%') : '0%', 'posted');
+
+                var reqEl = document.getElementById('v2ReqBars');
+                if (res.q2Error) {
+                    reqEl.innerHTML = '<div style="color:var(--danger);font-size:12px;">' + SaasUI.esc(res.q2Error) + '</div>';
+                } else {
+                    var reqs = res.q2Requests || [];
+                    var maxR = Math.max(1, Math.max.apply(null, reqs.map(function (r) { return r.total || 0; })));
+                    reqEl.innerHTML = reqs.length ? reqs.map(function (r) {
+                        var pw = ((r.posted || 0) / maxR * 100).toFixed(1), fw = ((r.failed || 0) / maxR * 100).toFixed(1);
+                        return '<button type="button" data-req-de="' + r.docEntry + '" style="display:grid;grid-template-columns:110px 1fr 90px;gap:10px;align-items:center;padding:5px 0;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;">' +
+                            '<span class="mono">' + SaasUI.esc(r.reqNo || ('BGAP-' + r.docEntry)) + '</span>' +
+                            '<span style="display:flex;gap:2px;height:14px;"><i style="width:' + pw + '%;background:var(--success,#0ca30c);border-radius:3px;"></i>' + (r.failed ? '<i style="width:' + fw + '%;background:var(--danger,#d03b3b);border-radius:3px;"></i>' : '') + '</span>' +
+                            '<span class="mono" style="text-align:right;">' + r.posted + '/' + r.total + (r.failed ? (' ×' + r.failed) : '') + '</span></button>';
+                    }).join('') : '<div style="color:var(--text-muted);font-size:12px;">no data</div>';
+                    Array.prototype.forEach.call(reqEl.querySelectorAll('[data-req-de]'), function (btn) {
+                        btn.addEventListener('click', function () {
+                            loadInlineDetail(parseInt(btn.getAttribute('data-req-de'), 10));
+                            document.getElementById('v2DetailCard').scrollIntoView({ behavior: 'smooth' });
+                        });
+                    });
+                    if (!selectedDetailDocEntry && reqs.length) loadInlineDetail(reqs[0].docEntry);
+                }
+
+                var pal = ['#d03b3b', '#fab219', '#2a78d6', '#7c3aed', '#64748b'];
+                var q3 = (res.q3Failures || []).map(function (x, i) { return { label: x.errorCode, value: x.docs, color: pal[i % pal.length] }; });
+                renderDonut(document.getElementById('v2FailDonut'), q3, res.q3Error, String(F), 'failed');
+
+                renderCols(document.getElementById('v2HourBars'), res.q5PerHour || [], 'hour', 'posted', res.q5Error, ':00');
+                renderCols(document.getElementById('v2DayBars'), res.q4PerDay || [], 'day', 'posted', res.q4Error, '');
+                renderCols(document.getElementById('v2BucketBars'), res.q6Buckets || [], 'bucket', 'docs', res.q6Error, '');
+            }).catch(function () { }).then(function () {
+                overviewInFlight = false;
+            });
+        }
+
+        function loadTopSuppliersOnce() {
+            var el = document.getElementById('v2TopSuppliers');
+            SaasUI.apiGet(topSuppUrl).then(function (res) {
+                if (!res || !res.ok) {
+                    el.innerHTML = '<div style="color:var(--danger);font-size:12px;">' + SaasUI.esc((res && res.error) || 'Failed to load top suppliers.') + '</div>';
+                    return;
+                }
+                var rows = res.rows || [];
+                if (!rows.length) { el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;">no data</div>'; return; }
+                var maxV = Math.max(1, Math.max.apply(null, rows.map(function (r) { return Number(r.value || 0); })));
+                el.innerHTML = rows.map(function (r) {
+                    var wPct = Math.max(2, Math.round((Number(r.value || 0) / maxV) * 100));
+                    return '<div style="display:grid;grid-template-columns:220px 1fr 140px;gap:10px;align-items:center;padding:5px 0;font-size:12px;">' +
+                        '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + SaasUI.esc(r.cardCode + ' ' + r.cardName) + '">' + SaasUI.esc(r.cardName || r.cardCode) + '</span>' +
+                        '<span style="height:14px;background:var(--border,#e5e9f0);border-radius:4px;overflow:hidden;"><i style="display:block;height:100%;width:' + wPct + '%;background:var(--primary,#2a78d6);"></i></span>' +
+                        '<span class="mono" style="text-align:right;">' + r.docs + ' docs · ' + Number(r.value || 0).toLocaleString() + '</span></div>';
+                }).join('');
+            }).catch(function (e) {
+                el.innerHTML = '<div style="color:var(--danger);font-size:12px;">' + SaasUI.esc(e.message) + '</div>';
+            });
+        }
+
+        document.getElementById('btnRunAccuracyCheck').addEventListener('click', function () {
+            var btn = this;
+            var body = document.getElementById('v2AccuracyBody');
+            btn.disabled = true;
+            body.textContent = 'Running read-only accuracy checks C1-C4...';
+            SaasUI.apiGet(accuracyUrl).then(function (res) {
+                if (!res || !res.ok) {
+                    body.innerHTML = '<div style="color:var(--danger);">' + SaasUI.esc((res && res.message) || 'Accuracy check failed.') + '</div>';
+                    return;
+                }
+                body.innerHTML = (res.checks || []).map(function (c) {
+                    var badge = c.error ? '<span class="badge badge-danger">ERROR</span>' : (c.rowCount === 0 ? '<span class="badge badge-success">0 rows (OK)</span>' : '<span class="badge badge-warning">' + c.rowCount + ' row(s)</span>');
+                    var rowsHtml = c.error ? '<div style="color:var(--danger);font-size:12px;">' + SaasUI.esc(c.error) + '</div>' : (c.rows && c.rows.length ? '<pre style="font-size:11px;max-height:140px;overflow:auto;margin:6px 0 0;">' + SaasUI.esc(JSON.stringify(c.rows, null, 2)) + '</pre>' : '');
+                    return '<div style="padding:8px 0;border-bottom:1px solid var(--border,#e5e9f0);"><div><strong>' + SaasUI.esc(c.id) + '</strong>: ' + SaasUI.esc(c.title) + ' ' + badge + '</div>' + rowsHtml + '</div>';
+                }).join('');
+            }).catch(function (e) {
+                body.innerHTML = '<div style="color:var(--danger);">' + SaasUI.esc(e.message) + '</div>';
+            }).then(function () { btn.disabled = false; });
+        });
+
+        timer = setInterval(function () { if (!document.hidden && autoOn) pollOverviewV2(); }, 15000);
+        pollOverviewV2();
+        loadTopSuppliersOnce();
+        refreshAll();
+    });
+})();
+</script>
+}

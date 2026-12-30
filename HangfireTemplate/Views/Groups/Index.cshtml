@@ -1,0 +1,108 @@
+@{
+    ViewBag.Title = "Group Management";
+}
+
+<section class="card" style="margin-bottom:16px;">
+    <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+        <div>
+            <div class="card-title">Workload Group Management</div>
+            <div class="card-subtitle">
+                Environment: <strong id="gmEnv">-</strong> · Business Timezone: <strong id="gmTz">-</strong> · Config v<span id="gmVer">-</span>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+            <a href="@Url.Action("Index", "Config")" class="btn btn-sm">Central Configuration</a>
+            <button type="button" class="btn btn-primary btn-sm" id="btnGmRefresh">Refresh</button>
+        </div>
+    </div>
+</section>
+
+<div id="gmGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;">
+    <div class="card" style="padding:20px;color:var(--text-muted);">Loading workload groups...</div>
+</div>
+
+@section scripts {
+<script>
+(function () {
+    function fmt(dt) { return dt ? String(dt).replace('T', ' ').slice(0, 19) : '-'; }
+    function badgeFor(st) {
+        var s = String(st || '').toLowerCase();
+        if (s.indexOf('source missing') >= 0 || s === 'disabled') return '<span class="badge badge-neutral">' + SaasUI.esc(st) + '</span>';
+        if (s === 'running') return '<span class="badge badge-primary">Running</span>';
+        if (s === 'stopped' || s === 'paused') return '<span class="badge badge-warning">' + SaasUI.esc(st) + '</span>';
+        if (s === 'failed') return '<span class="badge badge-danger">Failed</span>';
+        return '<span class="badge badge-success">' + SaasUI.esc(st || 'Ready') + '</span>';
+    }
+
+    async function loadGroups() {
+        const res = await SaasUI.apiGet('@Url.Action("DashboardData", "Groups")');
+        if (!res || !res.ok) return;
+        document.getElementById('gmEnv').textContent = res.envKey || 'TEST';
+        document.getElementById('gmTz').textContent = res.businessTimeZoneId || '-';
+        document.getElementById('gmVer').textContent = res.configVersion || '1';
+
+        const groups = res.groups || [];
+        document.getElementById('gmGrid').innerHTML = groups.map(function (g) {
+            var detailUrl = g.IsReferenceAp
+                ? '@Url.Action("Index", "BackgroundAp")'
+                : ('@Url.Action("Group", "Groups")?id=' + encodeURIComponent(g.GroupKey));
+
+            var actions = '';
+            if (g.IsSourceMissing) {
+                actions = '<a href="' + detailUrl + '" class="btn btn-xs">View Status</a>';
+            } else if (g.IsReferenceAp) {
+                actions = '<button type="button" class="btn btn-xs btn-success gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="start">Start</button> '
+                    + '<button type="button" class="btn btn-xs btn-warning gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="stop">Stop</button> '
+                    + '<button type="button" class="btn btn-xs btn-primary gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="runnow">Run Now</button> '
+                    + '<a href="' + detailUrl + '" class="btn btn-xs">Open AP Dashboard</a>';
+            } else {
+                var enBtn = g.Enabled
+                    ? '<button type="button" class="btn btn-xs gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="disable">Disable</button>'
+                    : '<button type="button" class="btn btn-xs gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="enable">Enable</button>';
+                var psBtn = (g.Stopped || g.Paused)
+                    ? '<button type="button" class="btn btn-xs btn-success gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="start">Start</button>'
+                    : '<button type="button" class="btn btn-xs btn-warning gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="pause">Pause</button>';
+                actions = psBtn + ' '
+                    + '<button type="button" class="btn btn-xs gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="stop">Stop</button> '
+                    + '<button type="button" class="btn btn-xs gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="restart">Restart</button> '
+                    + enBtn + ' '
+                    + '<button type="button" class="btn btn-xs btn-primary gm-act" data-g="' + SaasUI.esc(g.GroupKey) + '" data-a="runnow">Run Group Now</button> '
+                    + '<a href="' + detailUrl + '" class="btn btn-xs">Manage Group</a>';
+            }
+
+            return '<section class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">'
+                + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">'
+                + '<div><div style="font-size:16px;font-weight:700;"><a href="' + detailUrl + '" style="text-decoration:none;color:inherit;">' + SaasUI.esc(g.DisplayName) + '</a></div>'
+                + '<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">' + SaasUI.esc(g.Description) + '</div></div>'
+                + badgeFor(g.StatusText)
+                + '</div>'
+                + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;background:var(--bg-subtle,#f8fafc);padding:10px;border-radius:8px;">'
+                + '<div><span style="color:var(--text-muted);">Children:</span> <strong>' + g.EnabledChildren + '/' + g.TotalChildren + '</strong> (Run: ' + g.RunningChildren + ')</div>'
+                + '<div><span style="color:var(--text-muted);">Processed:</span> <strong>' + g.TotalProcessed + '</strong></div>'
+                + '<div><span style="color:var(--text-muted);">OK / Fail / Unc:</span> <strong style="color:#16a34a;">' + g.SuccessCount + '</strong> / <strong style="color:#dc2626;">' + g.FailedCount + '</strong> / <strong style="color:#d97706;">' + g.UncertainCount + '</strong></div>'
+                + '<div><span style="color:var(--text-muted);">Env / Tenant:</span> <span class="mono">' + SaasUI.esc(g.Environment) + ' · ' + SaasUI.esc(g.TenantSummary) + '</span></div>'
+                + '<div><span style="color:var(--text-muted);">Last Run:</span> <span class="mono">' + SaasUI.esc(fmt(g.LastExecutionUtc)) + '</span></div>'
+                + '<div><span style="color:var(--text-muted);">Duration:</span> <span class="mono">' + (g.TotalDurationMs || 0) + ' ms</span></div>'
+                + '</div>'
+                + (g.LastError ? '<div style="font-size:11px;color:#b91c1c;background:#fef2f2;padding:6px 8px;border-radius:6px;">' + SaasUI.esc(g.LastError) + '</div>' : '')
+                + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">' + actions + '</div>'
+                + '</section>';
+        }).join('');
+
+        Array.prototype.forEach.call(document.querySelectorAll('.gm-act'), function (btn) {
+            btn.addEventListener('click', async function () {
+                const resAct = await SaasUI.apiPost('@Url.Action("GroupAction", "Groups")', {
+                    groupId: btn.getAttribute('data-g'),
+                    actionType: btn.getAttribute('data-a')
+                });
+                SaasUI.toast(resAct.message || 'Done', resAct.ok ? 'success' : 'danger');
+                loadGroups();
+            });
+        });
+    }
+
+    document.getElementById('btnGmRefresh').addEventListener('click', loadGroups);
+    loadGroups();
+})();
+</script>
+}

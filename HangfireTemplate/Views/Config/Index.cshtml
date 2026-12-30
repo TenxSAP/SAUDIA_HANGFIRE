@@ -1,0 +1,1797 @@
+@{
+    ViewBag.Title = "Configuration";
+}
+
+@Html.AntiForgeryToken()
+
+<div class="page-head">
+    <div>
+        <h1>Environment Configuration</h1>
+        <p class="page-sub">Manage Connection, SAP Service Layer, and Posting &amp; Speed settings per environment (TEST and LIVE).</p>
+    </div>
+    <div class="toolbar">
+        <span id="activeEnvBanner" class="badge badge-neutral">Active: -</span>
+        <button type="button" id="btnReloadConfig" class="btn btn-outline btn-sm">
+            <i data-lucide="refresh-cw"></i>
+            <span>Reload</span>
+        </button>
+        <button type="button" id="btnReloadTenants" class="btn btn-outline btn-sm" title="Refresh tenants.config without IIS reset">
+            <i data-lucide="users"></i>
+            <span>Reload tenants</span>
+        </button>
+    </div>
+</div>
+
+<!-- Environment Tabs (Strictly TEST and LIVE) -->
+<div class="env-tabs" role="tablist" aria-label="Environment selector">
+    <button type="button" class="env-tab active" data-env="TEST" role="tab" aria-selected="true">
+        <span class="env-dot test"></span>
+        <span>TEST DB</span>
+        <span class="badge badge-primary" id="tabBadgeTEST">...</span>
+    </button>
+    <button type="button" class="env-tab" data-env="LIVE" role="tab" aria-selected="false">
+        <span class="env-dot live"></span>
+        <span>LIVE DB</span>
+        <span class="badge badge-danger" id="tabBadgeLIVE">...</span>
+    </button>
+</div>
+
+<!-- Store-Read Error Banner -->
+<div id="storeErrorBanner" class="card" style="display:none;margin-bottom:16px;border-color:var(--danger);background:rgba(220,38,38,0.08);">
+    <div class="card-body" style="color:var(--danger);font-weight:600;">
+        <span id="storeErrorText">Unable to read SQL Server configuration store. Saving is disabled.</span>
+    </div>
+</div>
+
+<!-- Web.config Validation Banner -->
+<div id="webConfigErrorBanner" class="card" style="display:none;margin-bottom:16px;border-color:var(--danger);background:rgba(220,38,38,0.08);">
+    <div class="card-body" style="color:var(--danger);font-weight:600;">
+        <span id="webConfigErrorText"></span>
+    </div>
+</div>
+
+<!-- Runtime Environment Banner -->
+<div id="runtimeErrorBanner" class="card" style="display:none;margin-bottom:16px;border-color:var(--danger);background:rgba(220,38,38,0.08);">
+    <div class="card-body" style="color:var(--danger);font-weight:600;">
+        <span id="runtimeErrorText"></span>
+    </div>
+</div>
+
+<!-- Active Environment Status Strip -->
+<section class="card" id="configStatusStripCard" style="margin-bottom:16px;">
+    <div class="card-body" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;">
+            <span class="badge badge-neutral" id="csHangfire">Hangfire: -</span>
+            <span class="badge badge-neutral" id="csSql">SQL: -</span>
+            <span class="badge badge-neutral" id="csHana">HANA: -</span>
+            <span class="badge badge-neutral" id="csSl">SL: -</span>
+            <span class="badge badge-neutral" id="csPosting">Posting: -</span>
+            <span class="badge badge-neutral" id="csPaused">Paused: -</span>
+            <span class="badge badge-neutral" id="csLastRun">LastRun: -</span>
+            <span class="badge badge-neutral" id="csLastError">LastError: -</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btnConfigCheckNow">Check now</button>
+    </div>
+</section>
+
+<!-- Compact Configured Tenants Table -->
+<section class="card" id="tenantsOverviewCard" style="margin-bottom:16px;">
+    <div class="card-header" style="padding:10px 16px;">
+        <div class="card-title" style="font-size:14px;">Configured Tenants (tenants.config)</div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table" style="font-size:12px;">
+            <thead>
+                <tr>
+                    <th>Tenant</th>
+                    <th>Enabled</th>
+                    <th>Source</th>
+                    <th>HANA Host:Port &amp; Schema</th>
+                    <th>Service Layer Host</th>
+                    <th>Company DB</th>
+                    <th>User</th>
+                </tr>
+            </thead>
+            <tbody id="tenantsOverviewBody">
+                <tr><td colspan="7" style="color:var(--text-muted);text-align:center;">Loading tenants...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Single Environment Card -->
+<section class="card" id="envConfigCard" style="margin-bottom:16px;">
+    <div class="card-header">
+        <div>
+            <div class="card-title" id="envCardTitle">TEST DB Configuration</div>
+            <div class="card-subtitle" id="envCardMeta">Loading configuration...</div>
+            <div id="envInfoBox" style="display:none;margin-top:6px;color:var(--text-muted);font-size:12px;"></div>
+            <div id="envDiagBox" style="display:none;margin-top:6px;color:var(--danger);font-size:12px;"></div>
+        </div>
+        <div class="toolbar" id="envActionBar">
+            <label class="header-switch-wrap" title="Enable or disable this environment">
+                <span id="hdrEnableText">Enabled</span>
+                <span class="switch">
+                    <input id="chkEnvEnabled" type="checkbox" />
+                    <span class="switch-slider"></span>
+                </span>
+            </label>
+            <button type="button" id="btnEditEnv" class="btn btn-outline btn-sm" title="Edit">
+                <i data-lucide="pencil"></i>
+                <span>Edit</span>
+            </button>
+            <button type="button" id="btnSaveEnv" class="btn btn-success btn-sm" style="display:none;">
+                <i data-lucide="save"></i>
+                <span>Save</span>
+            </button>
+            <button type="button" id="btnCancelEnv" class="btn btn-outline btn-sm" style="display:none;">
+                <i data-lucide="x"></i>
+                <span>Cancel</span>
+            </button>
+            <button type="button" id="btnTestConn" class="btn btn-outline btn-sm">
+                <i data-lucide="plug"></i>
+                <span>Test Connection</span>
+            </button>
+            <button type="button" id="btnTestAll" class="btn btn-outline btn-sm">
+                <i data-lucide="list-checks"></i>
+                <span>Test All</span>
+            </button>
+            <button type="button" id="btnSetActiveEnv" class="btn btn-primary btn-sm">
+                <i data-lucide="check-circle"></i>
+                <span>Set Active</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="card-body">
+        <div id="validationBox" class="inline-error" style="display:none;margin-bottom:14px;padding:10px 12px;border:1px solid var(--danger);border-radius:var(--radius-sm);background:rgba(220,38,38,0.08);"></div>
+
+        <!-- 8-Step Test Connection Details Panel -->
+        <div id="testStepsPanel" class="section-box" style="display:none;margin-bottom:14px;">
+            <div style="padding:10px 14px;background:var(--bg-subtle);display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);">
+                <strong id="testStepsTitle">Connection Test Results</strong>
+                <button type="button" class="btn btn-outline btn-xs" id="btnCloseTestPanel">Close</button>
+            </div>
+            <div class="table-wrap">
+                <table class="saas-table">
+                    <thead>
+                        <tr><th>Step</th><th>Check</th><th>Status</th><th>Time</th><th>Details</th></tr>
+                    </thead>
+                    <tbody id="testStepsBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 1. Connection -->
+        <details class="section-box" open>
+            <summary>
+                <span>1. Connection</span>
+                <span class="badge badge-neutral">SQL &amp; HANA</span>
+            </summary>
+            <div class="section-inner">
+                <div class="form-grid">
+                    <div class="field field-full">
+                        <label for="fSqlCs">SQL Connection String <span style="color:var(--danger);">*</span></label>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <div class="input-wrap" style="flex:1 1 340px;min-width:0;">
+                                <input id="fSqlCs" type="password" class="input mono" data-cfg="1" autocomplete="off"
+                                       placeholder="Server=host,1433;Database=dbname;User Id=user;Password=*****;Encrypt=True;TrustServerCertificate=True;" />
+                                <button type="button" class="eye-btn" data-eye="fSqlCs" title="Show/hide while typing" aria-label="Toggle SQL connection string visibility">
+                                    <i data-lucide="eye"></i>
+                                </button>
+                            </div>
+                            <button type="button" id="btnTestSql" class="btn btn-outline btn-sm">
+                                <i data-lucide="database"></i>
+                                <span>Test SQL</span>
+                            </button>
+                            <button type="button" id="btnUseDbEntities" class="btn btn-outline btn-sm" title="One-time copy of Web.config DBEntities connection string into this environment (server-side)">
+                                <i data-lucide="copy"></i>
+                                <span>Copy from DBEntities (one-time)</span>
+                            </button>
+                            <span id="sqlTestBadge" class="badge badge-neutral" style="display:none;"></span>
+                            <a href="#" id="lnkSqlDetails" style="display:none;font-size:12px;">Details</a>
+                        </div>
+                        <span class="field-help">Full SQL Server connection string. Password is masked with •••••••; leave the mask intact to keep the stored password.</span>
+                    </div>
+
+                    <div class="field field-full">
+                        <label for="fHanaCs">HANA Connection String</label>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <div class="input-wrap" style="flex:1 1 340px;min-width:0;">
+                                <input id="fHanaCs" type="password" class="input mono" data-cfg="1" autocomplete="off"
+                                       placeholder="Driver={HDBODBC};UID=user;PWD=*****;SERVERNODE=host:30015;CS={DBNAME}" />
+                                <button type="button" class="eye-btn" data-eye="fHanaCs" title="Show/hide while typing" aria-label="Toggle HANA connection string visibility">
+                                    <i data-lucide="eye"></i>
+                                </button>
+                            </div>
+                            <button type="button" id="btnTestHana" class="btn btn-outline btn-sm">
+                                <i data-lucide="plug"></i>
+                                <span>Test HANA</span>
+                            </button>
+                            <button type="button" id="btnClearSavedTenant" class="btn btn-outline btn-sm" style="display:none;" title="Blank stored HANA/SL fields so tenants.config is sole source">
+                                <i data-lucide="eraser"></i>
+                                <span>Clear saved values for this tenant</span>
+                            </button>
+                            <span id="hanaTestBadge" class="badge badge-neutral" style="display:none;"></span>
+                            <a href="#" id="lnkHanaDetails" style="display:none;font-size:12px;">Details</a>
+                        </div>
+                        <span id="hHanaSource" class="field-help">Full SAP HANA connection string. Password is masked with •••••••; leave the mask intact to keep the stored password.</span>
+                    </div>
+
+                    <div class="field">
+                        <label for="fHanaTimeout">HanaCommandTimeoutSeconds</label>
+                        <input id="fHanaTimeout" type="number" class="input" data-cfg="1" min="10" max="1800" placeholder="120" />
+                        <span class="field-help">Command timeout in seconds for HANA queries (10-1800).</span>
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        <!-- 2. SAP Service Layer -->
+        <details class="section-box" open>
+            <summary>
+                <span>2. SAP Service Layer</span>
+                <span class="badge badge-neutral">API Endpoint</span>
+            </summary>
+            <div class="section-inner">
+                <div class="form-grid-3">
+                    <div class="field" style="grid-column:span 2;">
+                        <label for="fSlUrl">Service Layer URL</label>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <input id="fSlUrl" type="url" class="input" style="flex:1 1 280px;min-width:0;" data-cfg="1" placeholder="https://host:50000/b1s/v1/" />
+                            <button type="button" id="btnTestSl" class="btn btn-outline btn-sm">
+                                <i data-lucide="globe"></i>
+                                <span>Test Service Layer</span>
+                            </button>
+                            <span id="slTestBadge" class="badge badge-neutral" style="display:none;"></span>
+                        </div>
+                        <span id="hSlSource" class="field-help">Base HTTPS URL for SAP Business One Service Layer.</span>
+                    </div>
+                    <div class="field">
+                        <label for="fSlTimeout">SL Timeout (ms)</label>
+                        <input id="fSlTimeout" type="number" class="input" data-cfg="1" min="5000" max="600000" step="1000" placeholder="240000" />
+                        <span class="field-help">HTTP request timeout in milliseconds (5000-600000).</span>
+                    </div>
+                    <div class="field">
+                        <label for="fSlCompany">Company DB</label>
+                        <input id="fSlCompany" type="text" class="input" data-cfg="1" placeholder="DBNAME" />
+                        <span class="field-help">SAP Company Database schema name.</span>
+                    </div>
+                    <div class="field">
+                        <label for="fSlUser">SL User</label>
+                        <input id="fSlUser" type="text" class="input" data-cfg="1" autocomplete="off" placeholder="manager" />
+                        <span class="field-help">SAP Business One username for Service Layer login.</span>
+                    </div>
+                    <div class="field">
+                        <label for="fSlPass">SL Password</label>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <div class="input-wrap" style="flex:1 1 200px;min-width:0;">
+                                <input id="fSlPass" type="password" class="input" data-cfg="1" autocomplete="new-password" placeholder="Leave blank to keep current password" />
+                                <button type="button" class="eye-btn" data-eye="fSlPass" title="Show/hide while typing" aria-label="Toggle Service Layer password visibility">
+                                    <i data-lucide="eye"></i>
+                                </button>
+                            </div>
+                            <button type="button" id="btnRemoveSlOverride" class="btn btn-outline btn-sm" style="display:none;" title="Remove stored override and use tenants.config">Remove override</button>
+                        </div>
+                        <span class="field-help" id="hSlPass">Leave blank to keep current password.</span>
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        <!-- 3. Posting and Speed -->
+        <details class="section-box" open>
+            <summary>
+                <span>3. Posting and Speed</span>
+                <span class="badge badge-primary" id="postingSummaryBadge">Disabled</span>
+            </summary>
+            <div class="section-inner">
+                <div class="setting-list">
+                    <div class="setting-row">
+                        <div class="setting-info">
+                            <div class="setting-title">Posting Enabled</div>
+                            <div class="setting-desc">Master switch allowing Hangfire to post AP Invoices to SAP Service Layer.</div>
+                        </div>
+                        <div class="setting-control">
+                            <label class="switch" aria-label="Posting Enabled">
+                                <input id="fPostingEnabled" type="checkbox" data-cfg="1" />
+                                <span class="switch-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-info">
+                            <div class="setting-title">MaxParallelPostingWorkers (1-16)</div>
+                            <div class="setting-desc">Concurrent Service Layer posting workers per batch (safe range: 1 to 16).</div>
+                        </div>
+                        <div class="setting-control">
+                            <div class="range-row">
+                                <input id="fMaxWorkersRange" type="range" min="1" max="16" step="1" data-cfg="1" aria-label="MaxParallelPostingWorkers slider" />
+                                <input id="fMaxWorkers" type="number" class="input input-sm" min="1" max="16" style="width:76px;" data-cfg="1" placeholder="16" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-info">
+                            <div class="setting-title">LoginStaggerMs</div>
+                            <div class="setting-desc">Delay in milliseconds between parallel Service Layer logins to avoid SAML 299 errors.</div>
+                        </div>
+                        <div class="setting-control">
+                            <input id="fLoginStagger" type="number" class="input input-sm" style="width:120px;" data-cfg="1" min="0" max="10000" step="50" placeholder="400" />
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-info">
+                            <div class="setting-title">StalePostingRecoveryMinutes</div>
+                            <div class="setting-desc">Minutes before a stuck claim is recovered; must exceed SL Timeout (minutes) + 5.</div>
+                        </div>
+                        <div class="setting-control">
+                            <input id="fStaleMin" type="number" class="input input-sm" style="width:120px;" data-cfg="1" min="5" max="1440" placeholder="30" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </details>
+    </div>
+</section>
+
+<!-- Email Notifications & Auto-Workers Configuration -->
+<section class="card" id="emailConfigCard" style="margin-bottom:16px;">
+    <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+        <div>
+            <div class="card-title">Email Notifications &amp; Automatic Workers</div>
+            <div class="card-subtitle">Gmail SMTP notifications (port 587 TLS), dummy test mode, and auto-worker sizing.</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btnSaveEmailCfg">Save Email &amp; Auto-Worker Settings</button>
+    </div>
+    <div id="emailTestModeBanner" style="display:none;background:#fef3c7;color:#92400e;padding:10px 16px;font-weight:700;font-size:13px;border-bottom:1px solid #fcd34d;">
+        TEST MODE: no real emails — notifications are built and logged in History without sending to real recipients.
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border,#e5e7eb);" role="tablist">
+        <button type="button" class="btn btn-sm btn-primary email-tab-btn" data-etab="account">Email account</button>
+        <button type="button" class="btn btn-sm email-tab-btn" data-etab="recipients">Recipients</button>
+        <button type="button" class="btn btn-sm email-tab-btn" data-etab="types">Notification types</button>
+        <button type="button" class="btn btn-sm email-tab-btn" data-etab="testing">Testing</button>
+        <button type="button" class="btn btn-sm email-tab-btn" data-etab="history">History</button>
+    </div>
+    <div style="padding:16px;">
+        <div class="email-tab-pane" data-etab-pane="account">
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+                <div><label style="display:flex;align-items:center;gap:8px;font-weight:600;"><input type="checkbox" id="emEnabled" /> Enable email notifications</label></div>
+                <div><label style="display:flex;align-items:center;gap:8px;font-weight:600;"><input type="checkbox" id="emTestMode" checked /> Test mode (do not send real emails)</label></div>
+                <div><label class="kpi-label" for="emGmail">Gmail address</label><input id="emGmail" type="email" class="input" placeholder="alerts@gmail.com" /></div>
+                <div><label class="kpi-label" for="emAppPwd">App password <span id="emPwdSavedBadge" class="badge badge-neutral" style="display:none;">saved</span></label><input id="emAppPwd" type="password" class="input" placeholder="Enter new 16-char app password to update" autocomplete="new-password" /></div>
+                <div><label class="kpi-label" for="emSenderName">Sender name</label><input id="emSenderName" type="text" class="input" value="AP Control Center" /></div>
+            </div>
+        </div>
+        <div class="email-tab-pane" data-etab-pane="recipients" style="display:none;">
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:14px;">
+                <div><label class="kpi-label" for="emAdminCsv">Admin email addresses (comma-separated)</label><input id="emAdminCsv" type="text" class="input" placeholder="admin1@company.com, admin2@company.com" /></div>
+                <div><label class="kpi-label" for="emCcCsv">CC addresses (comma-separated)</label><input id="emCcCsv" type="text" class="input" placeholder="ops@company.com" /></div>
+            </div>
+            <div style="font-weight:600;font-size:13px;margin-bottom:6px;">SAP Users (OUSR."E_Mail") <span id="emSapUsersCompany" class="badge badge-neutral"></span></div>
+            <div class="table-wrap" style="max-height:220px;overflow:auto;">
+                <table class="saas-table"><thead><tr><th>User Code</th><th>Name</th><th>Email</th><th>Status</th></tr></thead><tbody id="emSapUsersBody"><tr><td colspan="4" style="color:var(--text-muted);">Loading...</td></tr></tbody></table>
+            </div>
+        </div>
+        <div class="email-tab-pane" data-etab-pane="types" style="display:none;">
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:14px;">
+                <label><input type="checkbox" id="emNotifyFinished" checked /> Request finished summary</label>
+                <label><input type="checkbox" id="emNotifyErrors" checked /> Posting errors (grouped)</label>
+                <label><input type="checkbox" id="emNotifySvc" checked /> Service stopped / started / waiting</label>
+                <label><input type="checkbox" id="emNotifySap" checked /> SAP / SL / HANA unavailable &amp; recovered</label>
+                <label><input type="checkbox" id="emNotifyUncertain" checked /> Include uncertain lines ("do not repost")</label>
+                <div><label class="kpi-label" for="emErrGroupMin">Error grouping minutes</label><input id="emErrGroupMin" type="number" class="input" min="1" max="120" value="10" /></div>
+                <div><label class="kpi-label" for="emNotRunMin">Not running wait minutes</label><input id="emNotRunMin" type="number" class="input" min="1" max="120" value="15" /></div>
+            </div>
+            <hr style="border:0;border-top:1px solid var(--border,#e5e7eb);margin:12px 0;" />
+            <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Automatic Workers (Start-of-Run Sizing)</div>
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                <label><input type="checkbox" id="emAutoWorkers" checked /> Enable automatic workers (8 vs 16)</label>
+                <div><label class="kpi-label" for="emAutoPend">8 workers if pending &le;</label><input id="emAutoPend" type="number" class="input" min="1" max="5000" value="50" /></div>
+                <div><label class="kpi-label" for="emAutoLines">8 workers if avg GRPO lines &le;</label><input id="emAutoLines" type="number" class="input" min="1" max="500" value="5" /></div>
+            </div>
+        </div>
+        <div class="email-tab-pane" data-etab-pane="testing" style="display:none;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
+                <div>
+                    <label class="kpi-label" for="emTestType">Template type</label>
+                    <select id="emTestType" class="select">
+                        <option value="finished">Finished</option>
+                        <option value="finished_errors">Finished with errors</option>
+                        <option value="posting_error">Posting error</option>
+                        <option value="service_stopped">Service stopped</option>
+                        <option value="documents_waiting">Documents waiting</option>
+                        <option value="sap_unavailable">SAP / HANA unavailable</option>
+                        <option value="recovered">Recovered</option>
+                    </select>
+                </div>
+                <div><label class="kpi-label" for="emTestTo">Send test email to</label><input id="emTestTo" type="email" class="input" placeholder="you@company.com" style="width:230px;" /></div>
+                <button type="button" class="btn btn-sm" id="btnPreviewDummy">Preview</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnSendTestEmail">Send test email</button>
+                <button type="button" class="btn btn-sm" id="btnCheckSmtp">Check connection</button>
+            </div>
+            <div class="grid" style="grid-template-columns:1fr;gap:8px;margin-bottom:12px;">
+                <div>
+                    <label class="kpi-label" for="emTmplSubject">Editable subject (tokens: {Company}, {ReqNo}, {User}, {Total}, {Posted}, {Failed}, {Waiting})</label>
+                    <input id="emTmplSubject" type="text" class="input" placeholder="Default subject" />
+                </div>
+                <div>
+                    <label class="kpi-label" for="emTmplIntro">Editable intro text</label>
+                    <textarea id="emTmplIntro" class="input" rows="2" style="height:auto;padding:8px 10px;" placeholder="Default intro text"></textarea>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" id="btnSaveTmplOverride">Save template</button>
+                    <button type="button" class="btn btn-sm" id="btnResetTmplOverride">Reset to default</button>
+                </div>
+            </div>
+            <div style="font-size:12px;margin-bottom:6px;"><strong>Preview Subject:</strong> <span id="emPrevSubject">-</span></div>
+            <div id="emPrevBody" style="border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:10px;max-height:300px;overflow:auto;background:var(--bg-subtle,#f8fafc);margin-bottom:8px;"></div>
+            <details>
+                <summary style="font-size:12px;cursor:pointer;color:var(--text-muted);">Plain-text version</summary>
+                <pre id="emPrevPlain" style="margin:6px 0 0;padding:10px;border:1px solid var(--border,#e5e7eb);border-radius:8px;background:var(--bg-subtle,#f8fafc);font-size:12px;white-space:pre-wrap;"></pre>
+            </details>
+        </div>
+        <div class="email-tab-pane" data-etab-pane="history" style="display:none;">
+            <div class="table-wrap" style="max-height:260px;overflow:auto;">
+                <table class="saas-table">
+                    <thead><tr><th>Time (UTC)</th><th>Recipient</th><th>Subject</th><th>Mode</th><th>Status</th><th>Error</th><th>Action</th></tr></thead>
+                    <tbody id="emHistBody"><tr><td colspan="7" style="color:var(--text-muted);">No emails recorded yet.</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Migrated Windows Service Workloads Configuration -->
+<section class="card" id="migratedModulesCard" style="margin-bottom:16px;">
+    <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+        <div>
+            <div class="card-title">Migrated Workloads Configuration</div>
+            <div class="card-subtitle">Centralized schedules, workers, and rules for Attendance, Close PO/PR/STR, Bulk Price, MRP, and LS POS (applied immediately without restart).</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+            <a href="@Url.Action("Index", "Operations")" class="btn btn-sm">Open Operations</a>
+            <button type="button" class="btn btn-sm" id="btnCancelModCfg">Cancel / Reload</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveModCfg">Save Module Settings</button>
+        </div>
+    </div>
+    <div style="padding:14px 16px;">
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px;">
+            <div>
+                <label class="kpi-label" for="modTz">Business Timezone ID</label>
+                <input id="modTz" type="text" class="input" value="Arab Standard Time" />
+            </div>
+            <div>
+                <label class="kpi-label" for="modReason">Change Reason (Audit)</label>
+                <input id="modReason" type="text" class="input" placeholder="e.g. Updated MRP schedule" />
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+            <div style="border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:12px;">
+                <div style="font-weight:700;margin-bottom:8px;">Close PO / PR / STR (Morning)</div>
+                <label><input type="checkbox" id="cdPoEn" checked /> Enable PO Close</label>
+                <input id="cdPoTm" type="text" class="input input-sm" value="05:30" style="margin:4px 0 8px;" />
+                <label><input type="checkbox" id="cdPrEn" checked /> Enable PR Close</label>
+                <input id="cdPrTm" type="text" class="input input-sm" value="05:35" style="margin:4px 0 8px;" />
+                <label><input type="checkbox" id="cdStrEn" checked /> Enable STR Close</label>
+                <input id="cdStrTm" type="text" class="input input-sm" value="05:40" style="margin:4px 0 8px;" />
+                <label><input type="checkbox" id="cdAlertEn" checked /> Enable PO Close Alert</label>
+                <label class="kpi-label" for="cdAlertOffset" style="margin-top:6px;">Alert Days Offset &amp; Max Batch</label>
+                <div style="display:flex;gap:6px;"><input id="cdAlertOffset" type="number" class="input input-sm" value="-5" /><input id="cdMaxBatch" type="number" class="input input-sm" value="500" min="1" max="5000" /></div>
+            </div>
+            <div style="border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:12px;">
+                <div style="font-weight:700;margin-bottom:8px;">MRP Service (06:00 &amp; 07:00)</div>
+                <label><input type="checkbox" id="mrp1En" checked /> Enable Run 1</label>
+                <input id="mrp1Tm" type="text" class="input input-sm" value="06:00" style="margin:4px 0 8px;" />
+                <label><input type="checkbox" id="mrp2En" checked /> Enable Run 2</label>
+                <input id="mrp2Tm" type="text" class="input input-sm" value="07:00" style="margin:4px 0 8px;" />
+                <label class="kpi-label" for="mrpLines">Lines per STR doc</label>
+                <input id="mrpLines" type="number" class="input input-sm" value="25" min="1" max="100" />
+                <label class="kpi-label" for="mrpWhsFilter" style="margin-top:6px;">Warehouse Filter (CSV)</label>
+                <input id="mrpWhsFilter" type="text" class="input input-sm" placeholder="All warehouses" />
+                <label class="kpi-label" for="mrpGrpFilter" style="margin-top:6px;">Item Group Filter (CSV)</label>
+                <input id="mrpGrpFilter" type="text" class="input input-sm" placeholder="All groups" />
+                <label><input type="checkbox" id="mrpSapLog" checked /> Write SAP TNX_MRPLOG</label>
+                <label class="kpi-label" for="mrpInTransit" style="margin-top:6px;">In-Transit Days / Series / EmpID</label>
+                <div style="display:flex;gap:6px;"><input id="mrpInTransit" type="number" class="input input-sm" value="8" min="1" max="60" /><input id="mrpSeries" type="text" class="input input-sm" value="433" /><input id="mrpEmpId" type="text" class="input input-sm" value="12878" /></div>
+                <label><input type="checkbox" id="mrpPrDrafts" /> Enable PR Drafts</label>
+            </div>
+            <div style="border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:12px;">
+                <div style="font-weight:700;margin-bottom:8px;">Bulk Price Update (Continuous)</div>
+                <label><input type="checkbox" id="bpEn" checked /> Enable Bulk Price Update</label>
+                <label class="kpi-label" for="bpWorkers" style="margin-top:6px;">Max Workers (1-12)</label>
+                <input id="bpWorkers" type="number" class="input input-sm" value="8" min="1" max="12" />
+                <label class="kpi-label" for="bpBatch" style="margin-top:6px;">Batch Size</label>
+                <input id="bpBatch" type="number" class="input input-sm" value="15" min="1" max="100" />
+                <label class="kpi-label" for="bpTimeout" style="margin-top:6px;">Poll (s) / Timeout (s) / Retries</label>
+                <div style="display:flex;gap:6px;"><input id="bpPoll" type="number" class="input input-sm" value="30" min="10" max="300" /><input id="bpTimeout" type="number" class="input input-sm" value="120" min="10" max="600" /><input id="bpRetry" type="number" class="input input-sm" value="2" min="0" max="3" /></div>
+                <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;font-size:12px;">
+                    <label><input type="checkbox" id="bpMain" checked /> Main</label>
+                    <label><input type="checkbox" id="bpMin" checked /> Ministry</label>
+                    <label><input type="checkbox" id="bpSpec" checked /> Special</label>
+                </div>
+            </div>
+            <div style="border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:12px;">
+                <div style="font-weight:700;margin-bottom:8px;">LS POS Sales Posting (Continuous)</div>
+                <label><input type="checkbox" id="lsEn" checked /> Enable LS POS</label><br />
+                <label><input type="checkbox" id="lsInv" checked /> A/R Invoices</label>
+                <label style="margin-left:8px;"><input type="checkbox" id="lsCrn" checked /> A/R Credit Notes</label>
+                <label class="kpi-label" for="lsWorkers" style="margin-top:6px;">Max Workers (1-8) &amp; Batch</label>
+                <div style="display:flex;gap:6px;"><input id="lsWorkers" type="number" class="input input-sm" value="4" min="1" max="8" /><input id="lsBatch" type="number" class="input input-sm" value="50" min="1" max="500" /></div>
+                <label class="kpi-label" for="lsTimeout" style="margin-top:6px;">Poll (s) / SL Timeout (s) / Retries</label>
+                <div style="display:flex;gap:6px;"><input id="lsPoll" type="number" class="input input-sm" value="30" min="10" max="300" /><input id="lsTimeout" type="number" class="input input-sm" value="300" min="15" max="600" /><input id="lsRetry" type="number" class="input input-sm" value="2" min="0" max="3" /></div>
+                <label class="kpi-label" for="lsTax" style="margin-top:6px;">Default Tax Code</label>
+                <input id="lsTax" type="text" class="input input-sm" value="X0" />
+                <div style="margin-top:6px;font-size:12px;">
+                    <label><input type="checkbox" id="lsDupCheck" checked /> Pre-POST Dup Check</label><br />
+                    <label><input type="checkbox" id="lsReconcile" checked /> Reconcile on Timeout</label>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Collapsed Audit History -->
+<details class="section-box" id="auditHistoryDetails">
+    <summary>
+        <span>Audit History</span>
+        <span class="badge badge-neutral" id="auditCountBadge">0 entries</span>
+    </summary>
+    <div class="section-inner">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+            <span class="field-help">All secret values and connection string passwords are masked in audit logs.</span>
+            <input id="auditSearch" type="search" class="input input-sm" placeholder="Filter by environment, setting, user, or reason..." style="width:300px;" aria-label="Filter audit history" />
+        </div>
+        <div class="table-wrap">
+            <table class="saas-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp (UTC)</th>
+                        <th>Environment</th>
+                        <th>Setting</th>
+                        <th>Old Value</th>
+                        <th>New Value</th>
+                        <th>Changed By</th>
+                        <th>Reason</th>
+                    </tr>
+                </thead>
+                <tbody id="auditBody">
+                    <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:16px;">No audit records yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</details>
+
+@section scripts {
+<script>
+(function () {
+    'use strict';
+    const urls = {
+        state: '@Url.Action("State", "Config")',
+        saveEnv: '@Url.Action("SaveEnvironment", "Config")',
+        enableDb: '@Url.Action("EnableDatabase", "Config")',
+        disableDb: '@Url.Action("DisableDatabase", "Config")',
+        testConn: '@Url.Action("TestDatabaseConnection", "Config")',
+        testHana: '@Url.Action("TestHanaConnection", "Config")',
+        testSql: '@Url.Action("TestSqlConnection", "Config")',
+        testSl: '@Url.Action("TestServiceLayerConnection", "Config")',
+        clearSavedTenant: '@Url.Action("ClearSavedTenantValues", "Config")',
+        useDbEntities: '@Url.Action("UseDbEntitiesForEnv", "Config")',
+        reloadTenants: '@Url.Action("ReloadTenants", "Config")',
+        switchEnv: '@Url.Action("SwitchEnvironment", "Config")'
+    };
+
+    const MASK_TOKEN = '•••••••';
+    let stateCache = null;
+    let diagCache = {};
+    let loadMetaCache = {};
+    let tenantOverridesCache = {};
+    let tenantsOverview = [];
+    let storeReadFailed = false;
+    let is64BitProcess = true;
+    let storeRetryTimer = null;
+    let selectedEnv = 'TEST';
+    let isEditing = false;
+    let isDirty = false;
+    let auditRows = [];
+    let lastSqlReport = null;
+    let lastHanaReport = null;
+
+    function byId(id) { return document.getElementById(id); }
+
+    function setDirty(flag) {
+        isDirty = !!flag;
+    }
+
+    window.addEventListener('beforeunload', function (e) {
+        if (isEditing && isDirty) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+
+    function getEnvDto(envKey) {
+        if (!stateCache) return null;
+        return envKey === 'LIVE' ? stateCache.Live : stateCache.Test;
+    }
+
+    function resetSecretInputTypes() {
+        ['fSqlCs', 'fHanaCs', 'fSlPass'].forEach(function (id) {
+            const el = byId(id);
+            if (el) el.type = 'password';
+        });
+    }
+
+    function setInputsEnabled(enabled) {
+        document.querySelectorAll('[data-cfg="1"]').forEach(function (el) {
+            el.disabled = !enabled;
+        });
+        byId('btnEditEnv').style.display = enabled ? 'none' : '';
+        byId('btnSaveEnv').style.display = enabled ? '' : 'none';
+        byId('btnCancelEnv').style.display = enabled ? '' : 'none';
+        if (!enabled) resetSecretInputTypes();
+    }
+
+    function setButtonBusy(btn, busy, busyText) {
+        if (!btn) return;
+        if (busy) {
+            btn.dataset.origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i><span>' + SaasUI.esc(busyText) + '</span>';
+            if (window.lucide) lucide.createIcons();
+        } else {
+            btn.disabled = false;
+            if (btn.dataset.origHtml) {
+                btn.innerHTML = btn.dataset.origHtml;
+                if (window.lucide) lucide.createIcons();
+            }
+        }
+    }
+
+    function showValidation(errors, schemaHint) {
+        const box = byId('validationBox');
+        if (!errors || !errors.length) {
+            box.style.display = 'none';
+            box.innerHTML = '';
+            return;
+        }
+        box.style.display = 'block';
+        let html = '<strong>Please fix the following before saving:</strong><ul style="margin:6px 0 0 18px;">' +
+            errors.map(function (err) {
+                const msg = (typeof err === 'string') ? err : ((err && (err.Message || err.message)) || String(err));
+                return '<li>' + SaasUI.esc(msg) + '</li>';
+            }).join('') +
+            '</ul>';
+        if (schemaHint) {
+            html += '<div style="margin-top:8px;"><button type="button" class="btn btn-outline btn-xs" id="btnValUseSchema">Use schema from connection string (' + SaasUI.esc(schemaHint) + ')</button></div>';
+        }
+        box.innerHTML = html;
+        const btn = byId('btnValUseSchema');
+        if (btn) {
+            btn.addEventListener('click', function () {
+                byId('fSlCompany').value = schemaHint;
+                setDirty(true);
+                showValidation([]);
+            });
+        }
+    }
+
+    function parseHanaSchemaFromInput(cs) {
+        const m = String(cs || '').match(/(?:^|;\s*)(?:CS|CURRENTSCHEMA)\s*=\s*([^;]+)/i);
+        if (!m) return '';
+        return m[1].trim().replace(/^\{+|\}+$/g, '').trim();
+    }
+
+    function formatSafeDate(val) {
+        if (!val) return 'n/a';
+        var s = String(val);
+        var m = s.match(/\/Date\((\d+)\)\//);
+        var d = m ? new Date(Number(m[1])) : new Date(s);
+        return isNaN(d.getTime()) ? 'n/a' : d.toLocaleString();
+    }
+
+    function renderTenantsOverviewTable() {
+        const tbody = byId('tenantsOverviewBody');
+        if (!tbody) return;
+        const rows = (tenantsOverview || []).filter(function (t) { return t && t.Source === 'tenants.config'; });
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);text-align:center;">No tenants configured.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = rows.map(function (t) {
+            if (!t.Enabled) {
+                return '<tr style="color:var(--text-muted);">' +
+                    '<td class="mono">' + SaasUI.esc(t.Id || '-') + '</td>' +
+                    '<td><span class="badge badge-neutral">disabled</span></td>' +
+                    '<td>' + SaasUI.esc(t.Source || 'tenants.config') + '</td>' +
+                    '<td colspan="4">' + SaasUI.esc((t.Id || 'Tenant') + ': disabled') + '</td>' +
+                    '</tr>';
+            }
+            const hanaDisplay = (t.HanaHostPort || '-') + (t.HanaSchema ? (' / ' + t.HanaSchema) : '');
+            return '<tr>' +
+                '<td class="mono">' + SaasUI.esc(t.Id || '-') + '</td>' +
+                '<td><span class="badge badge-success">enabled</span></td>' +
+                '<td>' + SaasUI.esc(t.Source || 'tenants.config') + '</td>' +
+                '<td class="mono">' + SaasUI.esc(hanaDisplay) + '</td>' +
+                '<td class="mono">' + SaasUI.esc(t.SlHost || '-') + '</td>' +
+                '<td class="mono">' + SaasUI.esc(t.CompanyDb || '-') + '</td>' +
+                '<td class="mono">' + SaasUI.esc(t.SapUser || '-') + '</td>' +
+                '</tr>';
+        }).join('');
+    }
+
+    function renderEnvDiagnostics() {
+        renderTenantsOverviewTable();
+        const box = byId('envDiagBox');
+        const infoBox = byId('envInfoBox');
+        const d = diagCache ? diagCache[selectedEnv] : null;
+        const meta = loadMetaCache ? loadMetaCache[selectedEnv] : null;
+        const msgs = (d && d.messages) ? d.messages.slice() : [];
+        const infoMsgs = [];
+
+        // Mirror info only when SQL store is unreachable
+        if (storeReadFailed && meta && meta.MirrorMissing) {
+            infoMsgs.push('Local mirror (App_Data\\central_config.json) is missing; loaded defaults.');
+        }
+
+        // Stored-but-ignored values: single grey info line, never red
+        const tOv = tenantOverridesCache ? tenantOverridesCache[selectedEnv] : null;
+        if (tOv && tOv.hasTenantEntry && tOv.savedDiffersFromTenant) {
+            infoMsgs.push('Saved values are ignored because tenants.config is used.');
+        }
+
+        if (infoBox) {
+            if (infoMsgs.length) {
+                infoBox.style.display = 'block';
+                infoBox.innerHTML = infoMsgs.map(function (m) { return '<div>' + SaasUI.esc(m) + '</div>'; }).join('');
+            } else {
+                infoBox.style.display = 'none';
+                infoBox.innerHTML = '';
+            }
+        }
+
+        if (!msgs.length) {
+            box.style.display = 'none';
+            box.innerHTML = '';
+            return;
+        }
+        box.style.display = 'block';
+        let html = msgs.map(function (m) { return '<div>• ' + SaasUI.esc(m) + '</div>'; }).join('');
+        if (d.hasSchemaMismatch && d.schemaFromConn) {
+            html += '<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-xs" id="btnDiagUseSchema">Use schema from connection string (' + SaasUI.esc(d.schemaFromConn) + ')</button></div>';
+        }
+        const hasHdbOdbc32 = is64BitProcess && msgs.some(function (m) { return m.indexOf('HDBODBC32') >= 0; });
+        if (hasHdbOdbc32) {
+            html += '<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-xs" id="btnFixHanaDriver">Use Driver={HDBODBC}</button></div>';
+        }
+        box.innerHTML = html;
+        const btn = byId('btnDiagUseSchema');
+        if (btn) {
+            btn.addEventListener('click', function () {
+                if (!isEditing) {
+                    isEditing = true;
+                    setInputsEnabled(true);
+                }
+                byId('fSlCompany').value = d.schemaFromConn;
+                setDirty(true);
+            });
+        }
+        const fixDrvBtn = byId('btnFixHanaDriver');
+        if (fixDrvBtn) {
+            fixDrvBtn.addEventListener('click', function () {
+                if (!isEditing) {
+                    isEditing = true;
+                    setInputsEnabled(true);
+                }
+                const hanaEl = byId('fHanaCs');
+                hanaEl.value = String(hanaEl.value || '').replace(/Driver\s*=\s*\{?HDBODBC32\}?/i, 'Driver={HDBODBC}');
+                setDirty(true);
+                SaasUI.toast('Updated Driver to {HDBODBC} in form. Click Save to persist.', 'info');
+            });
+        }
+    }
+
+    function updateTabBadges() {
+        if (!stateCache) return;
+        const active = stateCache.ActiveEnvironment || 'TEST';
+        const banner = byId('activeEnvBanner');
+        banner.textContent = 'Active: ' + active;
+        banner.className = 'badge ' + (active === 'LIVE' ? 'badge-live' : 'badge-test');
+
+        ['TEST', 'LIVE'].forEach(function (k) {
+            const dto = getEnvDto(k);
+            const badge = byId('tabBadge' + k);
+            if (!dto || !badge) return;
+            const enabled = dto.Database && dto.Database.Enabled;
+            const parts = [];
+            if (active === k) parts.push('ACTIVE');
+            parts.push(enabled ? 'Enabled' : 'Disabled');
+            badge.textContent = parts.join(' · ');
+            badge.className = 'badge ' + (k === 'LIVE' ? (enabled ? 'badge-live' : 'badge-neutral') : (enabled ? 'badge-test' : 'badge-neutral'));
+        });
+
+        document.querySelectorAll('.env-tab').forEach(function (tab) {
+            const isSel = tab.getAttribute('data-env') === selectedEnv;
+            tab.classList.toggle('active', isSel);
+            tab.setAttribute('aria-selected', isSel ? 'true' : 'false');
+        });
+    }
+
+    function bindEnvToForm() {
+        const dto = getEnvDto(selectedEnv);
+        if (!dto) return;
+        const db = dto.Database || {};
+        const ap = dto.ApProcessing || {};
+        const perf = dto.Performance || {};
+        const isActive = stateCache.ActiveEnvironment === selectedEnv;
+        const isEnabled = !!db.Enabled;
+
+        byId('envCardTitle').textContent = selectedEnv + ' DB Configuration' + (isActive ? ' (Active)' : '');
+        const lastTest = db.LastTestResult ? (' · Last test: ' + db.LastTestResult) : ' · Last test: not run yet';
+        const meta = loadMetaCache ? loadMetaCache[selectedEnv] : null;
+        const srcVal = meta && meta.Source ? meta.Source : 'store';
+        const ver = (meta && meta.Version) ? meta.Version : (dto.ConfigVersion || 1);
+        const updAt = formatSafeDate(dto.UpdatedAtUtc);
+        const updBy = dto.UpdatedBy || 'System';
+        if (storeReadFailed && srcVal === 'mirror') {
+            byId('envCardMeta').textContent = 'Loaded from local mirror (SQL store unreachable), version v' + ver +
+                ', last updated ' + updAt + ' · ' + (isEnabled ? 'Enabled' : 'Disabled') + lastTest;
+        } else {
+            const loadedLabel = srcVal === 'store' ? 'SQL Store' : (srcVal === 'mirror' ? 'Local Mirror' : 'Web.config / tenants.config defaults');
+            byId('envCardMeta').textContent = 'Loaded from: ' + loadedLabel + ', version v' + ver +
+                ', updated ' + updAt + ' by ' + updBy +
+                ' · ' + (isEnabled ? 'Enabled' : 'Disabled') + lastTest;
+        }
+
+        byId('chkEnvEnabled').checked = isEnabled;
+        byId('hdrEnableText').textContent = isEnabled ? 'Enabled' : 'Disabled';
+        byId('btnSetActiveEnv').disabled = isActive || !isEnabled;
+
+        // 1. Connection (single SQL and single HANA string, masked password)
+        byId('fSqlCs').value = db.SqlConnectionStringMasked || '';
+        byId('fSqlCs').dataset.loadedMasked = db.SqlConnectionStringMasked || '';
+        byId('fSqlCs').dataset.typedDirty = '0';
+
+        const tOv = tenantOverridesCache ? tenantOverridesCache[selectedEnv] : null;
+        const hasTenant = !!(tOv && tOv.hasTenantEntry);
+
+        byId('fHanaCs').value = (hasTenant && !tOv.savedDiffersFromTenant) ? (tOv.hanaConnectionMasked || '') : (db.HanaConnectionMasked || (hasTenant ? tOv.hanaConnectionMasked : '') || '');
+        byId('fHanaCs').dataset.loadedMasked = byId('fHanaCs').value;
+        byId('fHanaCs').dataset.typedDirty = '0';
+        byId('fHanaCs').readOnly = false;
+        byId('hHanaSource').textContent = hasTenant
+            ? (tOv.savedDiffersFromTenant ? 'Override set (stored). Clear saved values to fall back to tenants.config.' : 'Using tenants.config (optional override if edited).')
+            : 'Full SAP HANA connection string. Password is masked with •••••••; leave the mask intact to keep the stored password.';
+
+        byId('btnClearSavedTenant').style.display = (hasTenant && (tOv.savedDiffersFromTenant || tOv.hasSlPasswordOverride)) ? '' : 'none';
+
+        byId('fHanaTimeout').value = perf.HanaCommandTimeoutSeconds || 120;
+
+        renderInlineTestBadge('sqlTestBadge', db.LastSqlTestResult);
+        renderInlineTestBadge('hanaTestBadge', db.LastHanaTestResult);
+        byId('lnkSqlDetails').style.display = lastSqlReport ? '' : 'none';
+        byId('lnkHanaDetails').style.display = lastHanaReport ? '' : 'none';
+
+        // 2. SAP Service Layer (editable optional overrides over tenants.config)
+        byId('fSlUrl').value = (db.ServiceLayerUrl && !/CHANGE_ME/i.test(db.ServiceLayerUrl)) ? db.ServiceLayerUrl : ((hasTenant ? tOv.serviceLayerUrl : db.ServiceLayerUrl) || '');
+        byId('fSlUrl').readOnly = false;
+        byId('hSlSource').textContent = hasTenant ? 'Default: tenants.config (editable override).' : 'Base HTTPS URL for SAP Business One Service Layer.';
+        byId('fSlTimeout').value = ap.ServiceLayerTimeoutMs || 240000;
+        byId('fSlCompany').value = (db.ServiceLayerCompanyDb && !/CHANGE_ME|ECCF_TESTLIVENEW/i.test(db.ServiceLayerCompanyDb)) ? db.ServiceLayerCompanyDb : ((hasTenant ? tOv.companyDb : db.ServiceLayerCompanyDb) || '');
+        byId('fSlCompany').readOnly = false;
+        byId('fSlUser').value = (db.ServiceLayerUser && !/CHANGE_ME/i.test(db.ServiceLayerUser)) ? db.ServiceLayerUser : ((hasTenant ? tOv.sapUser : db.ServiceLayerUser) || '');
+        byId('fSlUser').readOnly = false;
+        byId('fSlPass').value = '';
+        byId('fSlPass').readOnly = false;
+        byId('fSlPass').placeholder = 'Leave blank to keep current password';
+        var hasSlOverride = !!(tOv && tOv.hasSlPasswordOverride);
+        byId('hSlPass').textContent = hasSlOverride
+            ? 'Override set'
+            : ((hasTenant && tOv.hasTenantSapPassword) ? 'Using password from tenants.config' : (db.SapPasswordMasked ? 'Override set' : 'No password stored yet.'));
+        if (byId('btnRemoveSlOverride')) {
+            byId('btnRemoveSlOverride').style.display = (hasTenant && (hasSlOverride || tOv.savedDiffersFromTenant)) ? '' : 'none';
+        }
+
+        // 3. Posting and Speed
+        byId('fPostingEnabled').checked = !!ap.PostingEnabled;
+
+        const workers = ap.MaxParallelPostingWorkers || 4;
+        byId('fMaxWorkers').value = workers;
+        byId('fMaxWorkersRange').value = workers;
+        byId('fLoginStagger').value = ap.LoginStaggerMs != null ? ap.LoginStaggerMs : 400;
+        byId('fStaleMin').value = ap.StalePostingRecoveryMinutes || 30;
+
+        const postBadge = byId('postingSummaryBadge');
+        postBadge.textContent = ap.PostingEnabled ? 'Enabled' : 'Disabled';
+        postBadge.className = 'badge ' + (ap.PostingEnabled ? 'badge-success' : 'badge-neutral');
+
+        renderEnvDiagnostics();
+        showValidation([]);
+        setDirty(false);
+        setInputsEnabled(isEditing && !storeReadFailed);
+    }
+
+    function validateInputs() {
+        const errors = [];
+        let schemaHint = '';
+        const dto = getEnvDto(selectedEnv);
+        const db = (dto && dto.Database) ? dto.Database : {};
+        const sqlCs = byId('fSqlCs').value.trim();
+        const hanaCs = byId('fHanaCs').value.trim();
+        const slUrl = byId('fSlUrl').value.trim();
+        const slCompany = byId('fSlCompany').value.trim();
+        const slUser = byId('fSlUser').value.trim();
+        const slPass = byId('fSlPass').value.trim();
+        const slTimeout = parseInt(byId('fSlTimeout').value, 10) || 0;
+        const staleMin = parseInt(byId('fStaleMin').value, 10) || 0;
+        const maxWorkers = parseInt(byId('fMaxWorkers').value, 10) || 0;
+        const loginStagger = parseInt(byId('fLoginStagger').value, 10);
+        const hanaTimeout = parseInt(byId('fHanaTimeout').value, 10) || 0;
+
+        if (!sqlCs) {
+            errors.push('SQL Connection String is required.');
+        } else if (!/(server|data source)\s*=/i.test(sqlCs) || !/(database|initial catalog)\s*=/i.test(sqlCs)) {
+            errors.push('SQL Connection String must contain Server (or Data Source) and Database (or Initial Catalog).');
+        }
+        const tOv = tenantOverridesCache ? tenantOverridesCache[selectedEnv] : null;
+        const hasTenant = !!(tOv && tOv.hasTenantEntry);
+        const effHana = hanaCs || (hasTenant ? (tOv.hanaConnectionMasked || '') : '');
+        const effCompany = slCompany || (hasTenant ? (tOv.companyDb || '') : '');
+        const effUrl = slUrl || (hasTenant ? (tOv.serviceLayerUrl || '') : '');
+        const effUser = slUser || (hasTenant ? (tOv.sapUser || '') : '');
+        const hasAnyPass = !!(slPass || (tOv && tOv.hasSlPasswordOverride) || (hasTenant && tOv.hasTenantSapPassword) || (!hasTenant && db.SapPasswordMasked));
+
+        if (!effHana) {
+            errors.push('HANA Connection String is required.');
+        } else {
+            const parsedSchema = parseHanaSchemaFromInput(effHana);
+            if (!effCompany && parsedSchema) {
+                byId('fSlCompany').value = parsedSchema;
+            } else if (parsedSchema && effCompany && parsedSchema.toLowerCase() !== effCompany.toLowerCase()) {
+                schemaHint = parsedSchema;
+                errors.push('Schema in connection string (' + parsedSchema + ') does not match Company DB (' + effCompany + ').');
+            }
+        }
+        if (!effCompany) errors.push('Company DB is required.');
+        if (!effUrl) {
+            errors.push('Service Layer URL is required.');
+        } else if (!/^https?:\/\/.+/i.test(effUrl)) {
+            errors.push('Service Layer URL must be a valid http:// or https:// URL.');
+        }
+        if (!effUser) errors.push('SL User is required.');
+        if (!hasAnyPass) errors.push('SL Password is required.');
+        if ([sqlCs, effHana, effUrl, effCompany, effUser, slPass].some(function (v) { return /CHANGE_ME/i.test(v || ''); })) {
+            errors.push('Placeholder value CHANGE_ME is not allowed.');
+        }
+        if (hanaTimeout < 10 || hanaTimeout > 1800) {
+            errors.push('HanaCommandTimeoutSeconds must be between 10 and 1800.');
+        }
+        if (slTimeout < 5000 || slTimeout > 600000) {
+            errors.push('SL Timeout (ms) must be between 5000 and 600000.');
+        }
+        const minStale = Math.ceil(slTimeout / 60000) + 5;
+        if (staleMin <= minStale) {
+            errors.push('StalePostingRecoveryMinutes must be greater than ' + minStale + ' minutes (SL Timeout in minutes + 5).');
+        }
+        if (maxWorkers < 1 || maxWorkers > 16) {
+            errors.push('MaxParallelPostingWorkers must be between 1 and 16.');
+        }
+        if (isNaN(loginStagger) || loginStagger < 0 || loginStagger > 10000) {
+            errors.push('LoginStaggerMs must be between 0 and 10000.');
+        }
+
+        return { errors: errors, schemaHint: schemaHint };
+    }
+
+    function collectPayload() {
+        const current = getEnvDto(selectedEnv);
+        const clone = JSON.parse(JSON.stringify(current));
+
+        clone.Database = clone.Database || {};
+        clone.Database.SqlConnectionStringMasked = byId('fSqlCs').value.trim();
+
+        const hanaVal = byId('fHanaCs').value.trim();
+        const hanaLoaded = byId('fHanaCs').dataset.loadedMasked || '';
+        // If unchanged from loaded masked string, send blank so server preserves exact stored string; otherwise send updated string
+        clone.Database.HanaConnectionString = (hanaVal === hanaLoaded) ? '' : hanaVal;
+
+        clone.Database.ServiceLayerUrl = byId('fSlUrl').value.trim();
+        clone.Database.ServiceLayerCompanyDb = byId('fSlCompany').value.trim();
+        clone.Database.ServiceLayerUser = byId('fSlUser').value.trim();
+        clone.Database.SapPasswordMasked = byId('fSlPass').value.trim();
+
+        clone.ApProcessing = clone.ApProcessing || {};
+        clone.ApProcessing.PostingEnabled = byId('fPostingEnabled').checked;
+        clone.ApProcessing.MaxParallelPostingWorkers = parseInt(byId('fMaxWorkers').value, 10) || 4;
+        clone.ApProcessing.LoginStaggerMs = parseInt(byId('fLoginStagger').value, 10) || 0;
+        clone.ApProcessing.StalePostingRecoveryMinutes = parseInt(byId('fStaleMin').value, 10) || 30;
+        clone.ApProcessing.ServiceLayerTimeoutMs = parseInt(byId('fSlTimeout').value, 10) || 240000;
+
+        clone.Performance = clone.Performance || {};
+        clone.Performance.HanaCommandTimeoutSeconds = parseInt(byId('fHanaTimeout').value, 10) || 120;
+
+        return clone;
+    }
+
+    function renderAuditHistory() {
+        const filter = (byId('auditSearch').value || '').trim().toLowerCase();
+        const rows = auditRows.filter(function (r) {
+            if (!filter) return true;
+            return String(r.Environment || '').toLowerCase().indexOf(filter) >= 0 ||
+                String(r.SettingName || '').toLowerCase().indexOf(filter) >= 0 ||
+                String(r.ChangedBy || '').toLowerCase().indexOf(filter) >= 0 ||
+                String(r.ChangeReason || '').toLowerCase().indexOf(filter) >= 0;
+        });
+        byId('auditCountBadge').textContent = auditRows.length + ' entries';
+        const body = byId('auditBody');
+        if (!rows.length) {
+            body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:16px;">No matching audit records.</td></tr>';
+            return;
+        }
+        body.innerHTML = rows.slice(0, 100).map(function (r) {
+            return '<tr>' +
+                '<td class="mono" style="font-size:12px;">' + SaasUI.esc(r.ChangedAtUtc || '') + '</td>' +
+                '<td><span class="badge ' + (r.Environment === 'LIVE' ? 'badge-live' : 'badge-test') + '">' + SaasUI.esc(r.Environment || '-') + '</span></td>' +
+                '<td class="mono">' + SaasUI.esc(r.SettingName || '') + '</td>' +
+                '<td class="mono" style="font-size:12px;">' + SaasUI.esc(r.OldValueMasked || '') + '</td>' +
+                '<td class="mono" style="font-size:12px;">' + SaasUI.esc(r.NewValueMasked || '') + '</td>' +
+                '<td>' + SaasUI.esc(r.ChangedBy || '') + '</td>' +
+                '<td>' + SaasUI.esc(r.ChangeReason || '') + '</td>' +
+                '</tr>';
+        }).join('');
+    }
+
+    async function loadState() {
+        try {
+            const res = await SaasUI.apiGet(urls.state);
+            storeReadFailed = !!(res && res.storeReadFailed);
+            is64BitProcess = !res || res.is64BitProcess !== false;
+            if (res && res.webConfigOk === false) {
+                byId('webConfigErrorBanner').style.display = 'block';
+                byId('webConfigErrorText').textContent = 'Web.config validation warning: ' + (res.webConfigMessage || 'Invalid applicationInitialization section');
+            } else if (byId('webConfigErrorBanner')) {
+                byId('webConfigErrorBanner').style.display = 'none';
+            }
+            if (res && res.runtimeCheckOk === false) {
+                byId('runtimeErrorBanner').style.display = 'block';
+                byId('runtimeErrorText').textContent = 'Runtime check warning: ' + (res.runtimeCheckMessage || 'Runtime environment check failed');
+            } else if (byId('runtimeErrorBanner')) {
+                byId('runtimeErrorBanner').style.display = 'none';
+            }
+            if (storeReadFailed || !res.ok) {
+                byId('storeErrorBanner').style.display = 'block';
+                byId('storeErrorText').textContent = 'SQL Server configuration store cannot be read: ' + (res.storeReadError || res.message || 'Unknown error') + '. Saving is disabled. Retrying automatically in background (5s/10s/30s/60s)...';
+                byId('btnEditEnv').disabled = true;
+                byId('btnSaveEnv').disabled = true;
+                if (!storeRetryTimer) {
+                    storeRetryTimer = setTimeout(function () { storeRetryTimer = null; loadState(); }, 10000);
+                }
+                if (!res.ok || !res.state) return;
+            } else {
+                if (storeRetryTimer) { clearTimeout(storeRetryTimer); storeRetryTimer = null; }
+                byId('storeErrorBanner').style.display = 'none';
+                byId('btnEditEnv').disabled = false;
+                byId('btnSaveEnv').disabled = false;
+            }
+            stateCache = res.state;
+            diagCache = res.diagnostics || {};
+            loadMetaCache = res.loadMeta || {};
+            tenantOverridesCache = res.tenantOverrides || {};
+            tenantsOverview = res.tenants || [];
+            auditRows = (stateCache && stateCache.History) ? stateCache.History : [];
+            if (isEditing || isDirty) {
+                // Never overwrite user-edited inputs during auto-refresh or background store retry
+                updateTabBadges();
+                return;
+            }
+            if (!selectedEnv) selectedEnv = stateCache.ActiveEnvironment || 'TEST';
+            updateTabBadges();
+            bindEnvToForm();
+            renderAuditHistory();
+        } catch (err) {
+            storeReadFailed = true;
+            byId('storeErrorBanner').style.display = 'block';
+            byId('storeErrorText').textContent = 'Failed to load configuration store: ' + err.message + '. Saving is disabled.';
+            byId('btnEditEnv').disabled = true;
+            byId('btnSaveEnv').disabled = true;
+            SaasUI.toast('Failed to load configuration: ' + err.message, 'danger');
+        }
+    }
+
+    // Tab switching with unsaved-changes guard
+    document.querySelectorAll('.env-tab').forEach(function (tab) {
+        tab.addEventListener('click', async function () {
+            const target = this.getAttribute('data-env');
+            if (target === selectedEnv) return;
+            if (isEditing && isDirty) {
+                const ok = await SaasUI.confirm({
+                    title: 'Discard Unsaved Changes?',
+                    message: 'You have unsaved edits on ' + selectedEnv + '. Switch to ' + target + ' and discard changes?',
+                    danger: true,
+                    confirmText: 'Discard & Switch'
+                });
+                if (!ok) return;
+            }
+            isEditing = false;
+            selectedEnv = target;
+            updateTabBadges();
+            bindEnvToForm();
+        });
+    });
+
+    // Eye-reveal buttons: only reveal what the user is currently typing (never reveal stored masked secrets)
+    document.querySelectorAll('.eye-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const target = byId(this.getAttribute('data-eye'));
+            if (!target) return;
+            if (target.type === 'password') {
+                if ((target.id === 'fSqlCs' || target.id === 'fHanaCs') && target.value.indexOf(MASK_TOKEN) >= 0) {
+                    SaasUI.toast('Stored password part remains masked (' + MASK_TOKEN + '). Type a new value to edit.', 'info');
+                }
+                target.type = 'text';
+            } else {
+                target.type = 'password';
+            }
+        });
+    });
+
+    // Sync slider and number input for MaxParallelPostingWorkers
+    byId('fMaxWorkersRange').addEventListener('input', function () {
+        byId('fMaxWorkers').value = this.value;
+        setDirty(true);
+    });
+    byId('fMaxWorkers').addEventListener('input', function () {
+        const v = Math.max(1, Math.min(8, parseInt(this.value, 10) || 1));
+        byId('fMaxWorkersRange').value = v;
+        setDirty(true);
+    });
+
+    // Track dirty state
+    document.querySelectorAll('[data-cfg="1"]').forEach(function (el) {
+        el.addEventListener('change', function () { setDirty(true); });
+        el.addEventListener('input', function () { setDirty(true); });
+    });
+
+    byId('btnReloadConfig').addEventListener('click', async function () {
+        if (isEditing && isDirty) {
+            const ok = await SaasUI.confirm({
+                title: 'Reload Configuration?',
+                message: 'Reloading will discard your unsaved edits on ' + selectedEnv + '. Continue?',
+                danger: true,
+                confirmText: 'Reload'
+            });
+            if (!ok) return;
+        }
+        isEditing = false;
+        await loadState();
+    });
+
+    byId('btnReloadTenants').addEventListener('click', async function () {
+        const btn = this;
+        setButtonBusy(btn, true, 'Reloading...');
+        try {
+            const res = await SaasUI.apiPost(urls.reloadTenants, {});
+            SaasUI.toast(res.message || 'Tenants reloaded.', res.ok ? 'success' : 'danger');
+            await loadState();
+        } catch (err) {
+            SaasUI.toast('Reload tenants failed: ' + err.message, 'danger');
+        } finally {
+            setButtonBusy(btn, false);
+        }
+    });
+
+    byId('btnEditEnv').addEventListener('click', function () {
+        isEditing = true;
+        setInputsEnabled(true);
+    });
+
+    byId('btnCancelEnv').addEventListener('click', async function () {
+        if (isDirty) {
+            const ok = await SaasUI.confirm({
+                title: 'Cancel Edits',
+                message: 'Revert all unsaved changes for ' + selectedEnv + '?',
+                danger: true,
+                confirmText: 'Revert'
+            });
+            if (!ok) return;
+        }
+        isEditing = false;
+        bindEnvToForm();
+    });
+
+    byId('btnSaveEnv').addEventListener('click', async function () {
+        if (storeReadFailed) {
+            SaasUI.toast('Saving is blocked while SQL Server store cannot be read.', 'danger');
+            return;
+        }
+        const vRes = validateInputs();
+        showValidation(vRes.errors, vRes.schemaHint);
+        if (vRes.errors.length) return;
+
+        const dto = getEnvDto(selectedEnv);
+        const turningOnLivePosting = selectedEnv === 'LIVE' &&
+            byId('fPostingEnabled').checked &&
+            !(dto && dto.ApProcessing && dto.ApProcessing.PostingEnabled);
+
+        if (turningOnLivePosting) {
+            const warnOk = await SaasUI.confirm({
+                title: 'LIVE Posting Warning',
+                message: 'You are turning ON Posting Enabled on LIVE. Stop the Windows service first to prevent duplicate SAP postings. Continue?',
+                danger: true,
+                confirmText: 'Yes, Enable LIVE Posting'
+            });
+            if (!warnOk) return;
+        } else {
+            const saveOk = await SaasUI.confirm({
+                title: 'Save ' + selectedEnv + ' Configuration',
+                message: 'Save changes to ' + selectedEnv + ' configuration and apply runtime settings?',
+                confirmText: 'Save Changes'
+            });
+            if (!saveOk) return;
+        }
+
+        const btn = byId('btnSaveEnv');
+        setButtonBusy(btn, true, 'Saving...');
+        const payload = collectPayload();
+        try {
+            const res = await SaasUI.apiPost(urls.saveEnv, {
+                envKey: selectedEnv,
+                payloadJson: JSON.stringify(payload),
+                reason: 'Updated via Configuration UI'
+            });
+            if (!res.ok) {
+                showValidation(res.issues && res.issues.length ? res.issues : [res.message || 'Save failed.']);
+                SaasUI.toast(res.message || 'Save failed.', 'danger');
+                return;
+            }
+            isEditing = false;
+            setDirty(false);
+            if (res.updated && stateCache) {
+                if (selectedEnv === 'LIVE') stateCache.Live = res.updated;
+                else stateCache.Test = res.updated;
+                bindEnvToForm();
+            }
+            SaasUI.toast(res.message || (selectedEnv + ' configuration saved.'), 'success');
+            await loadState();
+        } catch (err) {
+            SaasUI.toast('Save failed: ' + err.message, 'danger');
+        } finally {
+            setButtonBusy(btn, false);
+        }
+    });
+
+    // Header Enabled/Disabled toggle switch with confirmation modal
+    byId('chkEnvEnabled').addEventListener('change', async function () {
+        const wantEnable = this.checked;
+        const ok = await SaasUI.confirm({
+            title: (wantEnable ? 'Enable ' : 'Disable ') + selectedEnv + ' Environment',
+            message: wantEnable
+                ? ('Enable ' + selectedEnv + ' for Hangfire job execution?')
+                : ('Disable ' + selectedEnv + '? Active Hangfire jobs will not run against this environment while disabled.'),
+            danger: !wantEnable,
+            confirmText: wantEnable ? 'Enable' : 'Disable'
+        });
+        if (!ok) {
+            this.checked = !wantEnable;
+            return;
+        }
+        try {
+            const url = wantEnable ? urls.enableDb : urls.disableDb;
+            const res = await SaasUI.apiPost(url, { envKey: selectedEnv, reason: (wantEnable ? 'Enabled' : 'Disabled') + ' via header toggle' });
+            SaasUI.toast(res.message || (wantEnable ? 'Enabled.' : 'Disabled.'), res.ok ? 'success' : 'danger');
+            await loadState();
+        } catch (err) {
+            this.checked = !wantEnable;
+            SaasUI.toast('Toggle failed: ' + err.message, 'danger');
+        }
+    });
+
+    function renderInlineTestBadge(badgeId, text) {
+        const el = byId(badgeId);
+        if (!el) return;
+        if (!text) {
+            el.style.display = 'none';
+            el.textContent = '';
+            return;
+        }
+        const isOk = /:\s*OK/i.test(text) || /^Connected/i.test(text);
+        el.style.display = 'inline-flex';
+        el.textContent = text;
+        el.className = 'badge ' + (isOk ? 'badge-success' : 'badge-danger');
+    }
+
+    function renderTestSteps(res, labelPrefix) {
+        const panel = byId('testStepsPanel');
+        const body = byId('testStepsBody');
+        const title = byId('testStepsTitle');
+        const steps = (res && res.steps) ? res.steps : [];
+        title.textContent = selectedEnv + ' ' + (labelPrefix || 'Connection Test') + ': ' + (res.message || (res.ok ? 'OK' : 'FAILED')) + (res.durationMs ? ' (' + res.durationMs + ' ms)' : '');
+        body.innerHTML = steps.map(function (s) {
+            const statusHtml = !s.Ok
+                ? '<span class="badge badge-danger">FAIL</span>'
+                : (s.Warning ? '<span class="badge badge-warning">WARN</span>' : '<span class="badge badge-success">PASS</span>');
+            return '<tr>' +
+                '<td class="mono">' + s.Step + '</td>' +
+                '<td>' + SaasUI.esc(s.Name) + '</td>' +
+                '<td>' + statusHtml + '</td>' +
+                '<td class="mono">' + s.ElapsedMs + ' ms</td>' +
+                '<td style="white-space:normal;">' + SaasUI.esc(s.Message || '') + '</td>' +
+                '</tr>';
+        }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No step details returned.</td></tr>';
+        panel.style.display = 'block';
+    }
+
+    async function runSingleTest(kind) {
+        const isHana = kind === 'HANA';
+        const inputEl = byId(isHana ? 'fHanaCs' : 'fSqlCs');
+        const btn = byId(isHana ? 'btnTestHana' : 'btnTestSql');
+        const badgeId = isHana ? 'hanaTestBadge' : 'sqlTestBadge';
+        const lnkId = isHana ? 'lnkHanaDetails' : 'lnkSqlDetails';
+        const typedVal = inputEl.value.trim();
+        const loadedVal = inputEl.dataset.loadedMasked || '';
+        if (!typedVal && !loadedVal) {
+            renderInlineTestBadge(badgeId, 'Enter the connection string first');
+            SaasUI.toast('Enter the connection string first', 'warning');
+            return;
+        }
+
+        setButtonBusy(btn, true, 'Testing...');
+        const controller = new AbortController();
+        const timer = setTimeout(function () { controller.abort(); }, 15000);
+        try {
+            const payload = collectPayload();
+            const tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+            const params = new URLSearchParams();
+            if (tokenEl) params.append('__RequestVerificationToken', tokenEl.value);
+            params.append('envKey', selectedEnv);
+            params.append('payloadJson', JSON.stringify(payload));
+            const resp = await fetch(isHana ? urls.testHana : urls.testSql, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: params.toString(),
+                signal: controller.signal
+            });
+            const res = await resp.json();
+            if (isHana) lastHanaReport = res; else lastSqlReport = res;
+            const hhmm = new Date().toTimeString().slice(0, 5);
+            const badgeText = res.ok ? ('Connected, ' + hhmm) : ('Failed, ' + hhmm);
+            renderInlineTestBadge(badgeId, badgeText);
+            byId(lnkId).style.display = '';
+            renderTestSteps(res, isHana ? 'HANA Test' : 'SQL Test');
+            SaasUI.toast((res.message || (res.ok ? 'Connected' : 'Failed')) + (res.durationMs ? ' (' + res.durationMs + ' ms)' : ''), res.ok ? 'success' : 'danger');
+            await loadState();
+        } catch (err) {
+            const msg = err && err.name === 'AbortError' ? 'Timed out after 15 seconds' : err.message;
+            renderInlineTestBadge(badgeId, 'Failed: ' + msg);
+            SaasUI.toast((isHana ? 'HANA' : 'SQL') + ' test failed: ' + msg, 'danger');
+        } finally {
+            clearTimeout(timer);
+            setButtonBusy(btn, false);
+        }
+    }
+
+    byId('btnTestSql').addEventListener('click', function () { runSingleTest('SQL'); });
+    byId('btnTestSl').addEventListener('click', async function () {
+        const btn = this;
+        setButtonBusy(btn, true, 'Testing...');
+        try {
+            const payload = collectPayload();
+            const res = await SaasUI.apiPost(urls.testSl, { envKey: selectedEnv, payloadJson: JSON.stringify(payload) });
+            renderInlineTestBadge('slTestBadge', res.message || (res.ok ? 'OK' : 'Failed'));
+            renderTestSteps(res, 'Service Layer Test');
+            SaasUI.toast(res.message || (res.ok ? 'Service Layer OK' : 'Service Layer Failed'), res.ok ? 'success' : 'danger');
+        } catch (err) {
+            SaasUI.toast('Service Layer test failed: ' + err.message, 'danger');
+        } finally {
+            setButtonBusy(btn, false);
+        }
+    });
+    byId('btnClearSavedTenant').addEventListener('click', async function () {
+        const ok = await SaasUI.confirm({
+            title: 'Clear Saved Tenant Values',
+            message: 'Blank stored HANA/SL fields for ' + selectedEnv + ' so tenants.config is the sole source? Other settings and the mirror file are preserved.',
+            confirmText: 'Clear Saved Values'
+        });
+        if (!ok) return;
+        const btn = this;
+        setButtonBusy(btn, true, 'Clearing...');
+        try {
+            const res = await SaasUI.apiPost(urls.clearSavedTenant, { envKey: selectedEnv });
+            SaasUI.toast(res.message || 'Cleared.', res.ok ? 'success' : 'danger');
+            await loadState();
+        } catch (err) {
+            SaasUI.toast('Clear failed: ' + err.message, 'danger');
+        } finally {
+            setButtonBusy(btn, false);
+        }
+    });
+    byId('btnUseDbEntities').addEventListener('click', async function () {
+        const ok = await SaasUI.confirm({
+            title: 'Copy from DBEntities (one-time)',
+            message: 'This will copy the Web.config DBEntities SQL connection string into ' + selectedEnv + ' on the server (passwords are never shown). Continue?',
+            confirmText: 'Copy'
+        });
+        if (!ok) return;
+        const btn = this;
+        setButtonBusy(btn, true, 'Applying...');
+        try {
+            const res = await SaasUI.apiPost(urls.useDbEntities, { envKey: selectedEnv });
+            SaasUI.toast(res.message || ('Applied Web.config DBEntities to ' + selectedEnv + '.'), res.ok ? 'success' : 'danger');
+            await loadState();
+        } catch (err) {
+            SaasUI.toast('Failed to apply DBEntities: ' + err.message, 'danger');
+        } finally {
+            setButtonBusy(btn, false);
+        }
+    });
+    byId('btnTestAll').addEventListener('click', async function () {
+        const btn = this;
+        setButtonBusy(btn, true, 'Testing All...');
+        try {
+            const payload = collectPayload();
+            const sqlRes = await SaasUI.apiPost(urls.testSql, { envKey: selectedEnv, payloadJson: JSON.stringify(payload) });
+            const hanaRes = await SaasUI.apiPost(urls.testHana, { envKey: selectedEnv, payloadJson: JSON.stringify(payload) });
+            const slRes = await SaasUI.apiPost(urls.testSl, { envKey: selectedEnv, payloadJson: JSON.stringify(payload) });
+            const rows = [
+                { Step: 'SQL', Name: 'SQL', Ok: !!sqlRes.ok, ElapsedMs: sqlRes.durationMs || 0, Message: sqlRes.message || '' },
+                { Step: 'HANA', Name: 'HANA', Ok: !!hanaRes.ok, ElapsedMs: hanaRes.durationMs || 0, Message: hanaRes.message || '' },
+                { Step: 'SL', Name: 'Service Layer', Ok: !!slRes.ok, ElapsedMs: slRes.durationMs || 0, Message: slRes.message || '' }
+            ];
+            renderTestSteps({ ok: rows.every(r => r.Ok), message: rows.every(r => r.Ok) ? 'All Passed' : 'Some Failed', steps: rows }, 'Test All');
+            await loadState();
+        } catch (err) {
+            SaasUI.toast('Test All failed: ' + err.message, 'danger');
+        } finally {
+            setButtonBusy(btn, false);
+        }
+    });
+    byId('btnTestHana').addEventListener('click', function () { runSingleTest('HANA'); });
+    byId('lnkSqlDetails').addEventListener('click', function (e) { e.preventDefault(); if (lastSqlReport) renderTestSteps(lastSqlReport, 'SQL Test'); });
+    byId('lnkHanaDetails').addEventListener('click', function (e) { e.preventDefault(); if (lastHanaReport) renderTestSteps(lastHanaReport, 'HANA Test'); });
+
+    byId('btnCloseTestPanel').addEventListener('click', function () {
+        byId('testStepsPanel').style.display = 'none';
+    });
+
+    byId('btnTestConn').addEventListener('click', async function () {
+        const btn = this;
+        setButtonBusy(btn, true, 'Testing...');
+        try {
+            const payload = collectPayload();
+            const res = await SaasUI.apiPost(urls.testConn, { envKey: selectedEnv, payloadJson: JSON.stringify(payload) });
+            renderTestSteps(res);
+            SaasUI.toast((res.message || (res.ok ? 'Connection succeeded.' : 'Connection failed.')) + (res.durationMs ? ' (' + res.durationMs + ' ms)' : ''), res.ok ? 'success' : 'danger');
+            await loadState();
+        } catch (err) {
+            SaasUI.toast('Connection test failed: ' + err.message, 'danger');
+        } finally {
+            setButtonBusy(btn, false);
+        }
+    });
+
+    byId('btnSetActiveEnv').addEventListener('click', async function () {
+        const btn = this;
+        const ok = await SaasUI.confirm({
+            title: 'Switch Active Environment to ' + selectedEnv,
+            message: 'Set ' + selectedEnv + ' as the active Hangfire processing environment?',
+            danger: selectedEnv === 'LIVE',
+            confirmText: 'Set Active'
+        });
+        if (!ok) return;
+        setButtonBusy(btn, true, 'Switching...');
+        try {
+            const res = await SaasUI.apiPost(urls.switchEnv, { envKey: selectedEnv, reason: 'Switched via UI' });
+            SaasUI.toast(res.message || 'Active environment updated.', res.ok ? 'success' : 'danger');
+            await loadState();
+        } catch (err) {
+            SaasUI.toast('Switch failed: ' + err.message, 'danger');
+        } finally {
+            setButtonBusy(btn, false);
+        }
+    });
+
+    function setConfigStripBadge(elId, label, val, cls) {
+        const el = byId(elId);
+        if (!el) return;
+        el.textContent = label + ': ' + String(val || '-');
+        el.className = 'badge ' + (cls || 'badge-neutral');
+    }
+
+    async function loadConfigStatusStrip() {
+        try {
+            const res = await SaasUI.apiGet('@Url.Action("PostingLog", "Home")?lines=20&level=all');
+            const s = (res && res.Status) || {};
+            setConfigStripBadge('csHangfire', 'Hangfire', s.Hangfire || '-', s.Hangfire === 'OK' ? 'badge-success' : (s.Hangfire === 'FAIL' ? 'badge-danger' : 'badge-neutral'));
+            setConfigStripBadge('csSql', 'SQL', s.Sql || '-', s.Sql === 'OK' ? 'badge-success' : (s.Sql === 'FAIL' ? 'badge-danger' : 'badge-neutral'));
+            setConfigStripBadge('csHana', 'HANA', s.Hana || '-', s.Hana === 'OK' ? 'badge-success' : (s.Hana === 'FAIL' ? 'badge-danger' : 'badge-neutral'));
+            setConfigStripBadge('csSl', 'SL', s.Sl || '-', s.Sl === 'OK' ? 'badge-success' : (s.Sl === 'FAIL' ? 'badge-danger' : 'badge-neutral'));
+            setConfigStripBadge('csPosting', 'Posting', s.PostingEnabled ? 'enabled' : 'off by configuration', s.PostingEnabled ? 'badge-success' : 'badge-warning');
+            setConfigStripBadge('csPaused', 'Paused', String(Boolean(s.Paused)), s.Paused ? 'badge-warning' : 'badge-success');
+            setConfigStripBadge('csLastRun', 'LastRun', s.LastRun || '-', 'badge-neutral');
+            setConfigStripBadge('csLastError', 'LastError', s.LastError || 'None', (s.LastError && s.LastError !== 'None') ? 'badge-danger' : 'badge-success');
+        } catch { }
+    }
+
+    if (byId('btnConfigCheckNow')) {
+        byId('btnConfigCheckNow').addEventListener('click', async function () {
+            const btn = this;
+            setButtonBusy(btn, true, 'Checking...');
+            try {
+                const res = await SaasUI.apiGet('@Url.Action("PostingProcessCheck", "Home")');
+                SaasUI.toast((res && res.FirstBlocker ? ('Blocker: ' + res.FirstBlocker) : 'Posting check complete'), res && res.Ok ? 'success' : 'warning');
+                await loadConfigStatusStrip();
+            } catch (err) {
+                SaasUI.toast('Check failed: ' + err.message, 'danger');
+            } finally {
+                setButtonBusy(btn, false);
+            }
+        });
+    }
+
+    if (byId('btnRemoveSlOverride')) {
+        byId('btnRemoveSlOverride').addEventListener('click', function () {
+            byId('btnClearSavedTenant').click();
+        });
+    }
+
+    byId('auditSearch').addEventListener('input', renderAuditHistory);
+
+    // Email Notifications & Auto-Workers UI
+    Array.prototype.forEach.call(document.querySelectorAll('.email-tab-btn'), function (b) {
+        b.addEventListener('click', function () {
+            var tab = b.getAttribute('data-etab');
+            Array.prototype.forEach.call(document.querySelectorAll('.email-tab-btn'), function (x) { x.classList.toggle('btn-primary', x === b); });
+            Array.prototype.forEach.call(document.querySelectorAll('.email-tab-pane'), function (p) { p.style.display = (p.getAttribute('data-etab-pane') === tab) ? '' : 'none'; });
+        });
+    });
+
+    async function loadEmailSettings() {
+        try {
+            const res = await SaasUI.apiGet('@Url.Action("GetEmailSettings", "Config")');
+            if (!res || !res.ok || !res.config) return;
+            const c = res.config;
+            byId('emEnabled').checked = !!c.enabled;
+            byId('emTestMode').checked = c.testMode !== false;
+            byId('emailTestModeBanner').style.display = (c.testMode !== false) ? '' : 'none';
+            byId('emGmail').value = c.gmailAddress || '';
+            byId('emPwdSavedBadge').style.display = c.hasAppPassword ? '' : 'none';
+            byId('emSenderName').value = c.senderName || 'AP Control Center';
+            byId('emAdminCsv').value = c.adminRecipientsCsv || '';
+            byId('emCcCsv').value = c.ccRecipientsCsv || '';
+            byId('emNotifyFinished').checked = c.notifyRequestFinished !== false;
+            byId('emNotifyErrors').checked = c.notifyPostingErrors !== false;
+            byId('emNotifySvc').checked = c.notifyServiceState !== false;
+            byId('emNotifySap').checked = c.notifySapUnavailable !== false;
+            byId('emNotifyUncertain').checked = c.notifyUncertainLines !== false;
+            byId('emErrGroupMin').value = c.errorGroupingMinutes || 10;
+            byId('emNotRunMin').value = c.notRunningWaitMinutes || 15;
+            byId('emAutoWorkers').checked = c.autoWorkersEnabled !== false;
+            byId('emAutoPend').value = c.autoWorkersPendingThreshold || 50;
+            byId('emAutoLines').value = c.autoWorkersAvgLinesThreshold || 5;
+
+            if (byId('emSapUsersCompany')) byId('emSapUsersCompany').textContent = res.sapUsersCompany || '-';
+            const users = res.sapUsers || [];
+            byId('emSapUsersBody').innerHTML = users.length ? users.map(u =>
+                '<tr><td class="mono">' + SaasUI.esc(u.userCode) + '</td><td>' + SaasUI.esc(u.userName) + '</td><td class="mono">' + SaasUI.esc(u.email || '-') + '</td><td>' +
+                (u.missing ? '<span class="badge badge-warning">Missing</span>' : '<span class="badge badge-success">OK</span>') + '</td></tr>'
+            ).join('') : '<tr><td colspan="4" style="color:var(--text-muted);">No SAP users loaded (HANA offline).</td></tr>';
+
+            const hist = res.history || [];
+            byId('emHistBody').innerHTML = hist.length ? hist.map(h =>
+                '<tr><td class="mono">' + SaasUI.esc((h.TimestampUtc || '').slice(0, 19)) + '</td><td class="mono">' + SaasUI.esc(h.Recipients || '-') + '</td><td>' + SaasUI.esc(h.Subject || '-') + '</td><td>' + SaasUI.esc(h.Mode || '-') + '</td><td>' + SaasUI.esc(h.Status || '-') + '</td><td style="color:var(--danger);font-size:11px;">' + SaasUI.esc(h.Error || '') + '</td><td>' +
+                (h.Status === 'Failed' ? '<button type="button" class="btn btn-xs btn-warning em-resend-btn" data-hid="' + SaasUI.esc(h.Id) + '">Resend</button>' : '') + '</td></tr>'
+            ).join('') : '<tr><td colspan="7" style="color:var(--text-muted);">No emails recorded yet.</td></tr>';
+
+            Array.prototype.forEach.call(document.querySelectorAll('.em-resend-btn'), function (rb) {
+                rb.addEventListener('click', async function () {
+                    const rRes = await SaasUI.apiPost('@Url.Action("ResendEmailHistory", "Config")', { id: rb.getAttribute('data-hid') });
+                    SaasUI.toast(rRes.message || 'Done', rRes.ok ? 'success' : 'danger');
+                    loadEmailSettings();
+                });
+            });
+        } catch (err) { }
+    }
+
+    byId('btnSaveEmailCfg').addEventListener('click', async function () {
+        const payload = {
+            enabled: byId('emEnabled').checked,
+            testMode: byId('emTestMode').checked,
+            gmailAddress: byId('emGmail').value.trim(),
+            appPassword: byId('emAppPwd').value,
+            senderName: byId('emSenderName').value.trim(),
+            adminRecipientsCsv: byId('emAdminCsv').value.trim(),
+            ccRecipientsCsv: byId('emCcCsv').value.trim(),
+            notifyRequestFinished: byId('emNotifyFinished').checked,
+            notifyPostingErrors: byId('emNotifyErrors').checked,
+            notifyServiceState: byId('emNotifySvc').checked,
+            notifySapUnavailable: byId('emNotifySap').checked,
+            notifyUncertainLines: byId('emNotifyUncertain').checked,
+            errorGroupingMinutes: parseInt(byId('emErrGroupMin').value, 10) || 10,
+            notRunningWaitMinutes: parseInt(byId('emNotRunMin').value, 10) || 15,
+            autoWorkersEnabled: byId('emAutoWorkers').checked,
+            autoWorkersPendingThreshold: parseInt(byId('emAutoPend').value, 10) || 50,
+            autoWorkersAvgLinesThreshold: parseInt(byId('emAutoLines').value, 10) || 5
+        };
+        const res = await SaasUI.apiPost('@Url.Action("SaveEmailSettings", "Config")', { payloadJson: JSON.stringify(payload) });
+        SaasUI.toast(res.message || (res.ok ? 'Saved' : 'Save failed'), res.ok ? 'success' : 'danger');
+        if (res.ok) { byId('emAppPwd').value = ''; loadEmailSettings(); }
+    });
+
+    async function previewDummy(useEditedInputs) {
+        var qs = 'templateType=' + encodeURIComponent(byId('emTestType').value);
+        if (useEditedInputs) {
+            qs += '&subjectOverride=' + encodeURIComponent(byId('emTmplSubject').value || '')
+                + '&introOverride=' + encodeURIComponent(byId('emTmplIntro').value || '');
+        }
+        const res = await SaasUI.apiGet('@Url.Action("PreviewDummyEmail", "Config")?' + qs);
+        if (res && res.ok) {
+            if (!useEditedInputs) {
+                byId('emTmplSubject').value = res.effectiveSubject || res.defaultSubject || '';
+                byId('emTmplIntro').value = res.introText || res.defaultIntroText || '';
+            }
+            byId('emPrevSubject').textContent = res.subject || '-';
+            byId('emPrevBody').innerHTML = res.htmlBody || '';
+            if (byId('emPrevPlain')) byId('emPrevPlain').textContent = res.plainBody || '';
+        }
+    }
+    byId('btnPreviewDummy').addEventListener('click', function () { previewDummy(true); });
+    byId('emTestType').addEventListener('change', function () { previewDummy(false); });
+    byId('btnSaveTmplOverride').addEventListener('click', async function () {
+        const res = await SaasUI.apiPost('@Url.Action("SaveEmailTemplateOverride", "Config")', {
+            templateType: byId('emTestType').value,
+            subject: byId('emTmplSubject').value,
+            introText: byId('emTmplIntro').value
+        });
+        SaasUI.toast(res.message || 'Done', res.ok ? 'success' : 'danger');
+        if (res.ok) previewDummy(false);
+    });
+    byId('btnResetTmplOverride').addEventListener('click', async function () {
+        const res = await SaasUI.apiPost('@Url.Action("ResetEmailTemplateOverride", "Config")', { templateType: byId('emTestType').value });
+        SaasUI.toast(res.message || 'Done', res.ok ? 'success' : 'danger');
+        if (res.ok) {
+            byId('emTmplSubject').value = res.subject || '';
+            byId('emTmplIntro').value = res.introText || '';
+            previewDummy(false);
+        }
+    });
+
+    byId('btnSendTestEmail').addEventListener('click', async function () {
+        const to = byId('emTestTo').value.trim();
+        const res = await SaasUI.apiPost('@Url.Action("SendTestEmail", "Config")', { toAddress: to, templateType: byId('emTestType').value });
+        SaasUI.toast(res.message || 'Done', res.ok ? 'success' : 'danger');
+        loadEmailSettings();
+    });
+
+    byId('btnCheckSmtp').addEventListener('click', async function () {
+        const res = await SaasUI.apiPost('@Url.Action("CheckEmailConnection", "Config")', {});
+        SaasUI.toast(res.message || 'Done', res.ok ? 'success' : 'danger');
+    });
+
+    async function loadModuleConfigs() {
+        try {
+            const res = await SaasUI.apiGet('@Url.Action("GetModuleConfigs", "Config")');
+            if (!res || !res.ok) return;
+            byId('modTz').value = res.businessTimeZoneId || 'Arab Standard Time';
+            if (res.closeDocs) {
+                byId('cdPoEn').checked = !!res.closeDocs.PoEnabled;
+                byId('cdPoTm').value = res.closeDocs.PoTimeHHmm || '05:30';
+                byId('cdPrEn').checked = !!res.closeDocs.PrEnabled;
+                byId('cdPrTm').value = res.closeDocs.PrTimeHHmm || '05:35';
+                byId('cdStrEn').checked = !!res.closeDocs.StrEnabled;
+                byId('cdStrTm').value = res.closeDocs.StrTimeHHmm || '05:40';
+                byId('cdAlertEn').checked = res.closeDocs.EnablePoCloseAlert !== false;
+                byId('cdAlertOffset').value = res.closeDocs.PoAlertDaysOffset ?? -5;
+                byId('cdMaxBatch').value = res.closeDocs.MaxBatchPerRun || 500;
+            }
+            if (res.mrp) {
+                byId('mrp1En').checked = !!res.mrp.Run1Enabled;
+                byId('mrp1Tm').value = res.mrp.Run1TimeHHmm || '06:00';
+                byId('mrp2En').checked = !!res.mrp.Run2Enabled;
+                byId('mrp2Tm').value = res.mrp.Run2TimeHHmm || '07:00';
+                byId('mrpLines').value = res.mrp.LinesPerDocument || 25;
+                byId('mrpWhsFilter').value = res.mrp.WarehouseFilterCsv || '';
+                byId('mrpGrpFilter').value = res.mrp.ItemGroupFilterCsv || '';
+                byId('mrpSapLog').checked = res.mrp.WriteSapMrpLog !== false;
+                byId('mrpInTransit').value = res.mrp.InTransitLookbackDays || 8;
+                byId('mrpSeries').value = res.mrp.DefaultSeries || '433';
+                byId('mrpEmpId').value = res.mrp.DefaultEmpId || '12878';
+                byId('mrpPrDrafts').checked = !!res.mrp.EnablePrDrafts;
+            }
+            if (res.bulkPrice) {
+                byId('bpEn').checked = !!res.bulkPrice.Enabled;
+                byId('bpWorkers').value = res.bulkPrice.MaxWorkers || 8;
+                byId('bpBatch').value = res.bulkPrice.BatchSize || 15;
+                byId('bpPoll').value = res.bulkPrice.PollIntervalSeconds || 30;
+                byId('bpTimeout').value = res.bulkPrice.TimeoutSeconds || 120;
+                byId('bpRetry').value = res.bulkPrice.RetryCount ?? 2;
+                byId('bpMain').checked = !!res.bulkPrice.EnableMainPrices;
+                byId('bpMin').checked = !!res.bulkPrice.EnableMinistryPrices;
+                byId('bpSpec').checked = !!res.bulkPrice.EnableSpecialPrices;
+            }
+            if (res.lsPos) {
+                byId('lsEn').checked = !!res.lsPos.Enabled;
+                byId('lsInv').checked = !!res.lsPos.InvoicesEnabled;
+                byId('lsCrn').checked = !!res.lsPos.CreditNotesEnabled;
+                byId('lsWorkers').value = res.lsPos.MaxWorkers || 4;
+                byId('lsBatch').value = res.lsPos.BatchSize || 50;
+                byId('lsPoll').value = res.lsPos.PollIntervalSeconds || 30;
+                byId('lsTimeout').value = res.lsPos.ServiceLayerTimeoutSeconds || 300;
+                byId('lsRetry').value = res.lsPos.RetryCount ?? 2;
+                byId('lsTax').value = res.lsPos.DefaultTaxCode || 'X0';
+                byId('lsDupCheck').checked = res.lsPos.PrePostDuplicateCheck !== false;
+                byId('lsReconcile').checked = res.lsPos.ReconcileOnTimeout !== false;
+            }
+        } catch (err) { }
+    }
+
+    byId('btnCancelModCfg').addEventListener('click', function () { loadModuleConfigs(); SaasUI.toast('Reloaded saved module settings', 'info'); });
+    byId('btnSaveModCfg').addEventListener('click', async function () {
+        const payload = {
+            businessTimeZoneId: byId('modTz').value.trim(),
+            closeDocs: {
+                PoEnabled: byId('cdPoEn').checked, PoTimeHHmm: byId('cdPoTm').value.trim(),
+                PrEnabled: byId('cdPrEn').checked, PrTimeHHmm: byId('cdPrTm').value.trim(),
+                StrEnabled: byId('cdStrEn').checked, StrTimeHHmm: byId('cdStrTm').value.trim(),
+                EnablePoCloseAlert: byId('cdAlertEn').checked,
+                PoAlertDaysOffset: parseInt(byId('cdAlertOffset').value, 10) || -5,
+                MaxBatchPerRun: parseInt(byId('cdMaxBatch').value, 10) || 500
+            },
+            mrp: {
+                Run1Enabled: byId('mrp1En').checked, Run1TimeHHmm: byId('mrp1Tm').value.trim(),
+                Run2Enabled: byId('mrp2En').checked, Run2TimeHHmm: byId('mrp2Tm').value.trim(),
+                LinesPerDocument: parseInt(byId('mrpLines').value, 10) || 25,
+                WarehouseFilterCsv: byId('mrpWhsFilter').value.trim(),
+                ItemGroupFilterCsv: byId('mrpGrpFilter').value.trim(),
+                WriteSapMrpLog: byId('mrpSapLog').checked,
+                InTransitLookbackDays: parseInt(byId('mrpInTransit').value, 10) || 8,
+                DefaultSeries: byId('mrpSeries').value.trim() || '433',
+                DefaultEmpId: byId('mrpEmpId').value.trim() || '12878',
+                EnablePrDrafts: byId('mrpPrDrafts').checked
+            },
+            bulkPrice: {
+                Enabled: byId('bpEn').checked,
+                PollIntervalSeconds: parseInt(byId('bpPoll').value, 10) || 30,
+                MaxWorkers: parseInt(byId('bpWorkers').value, 10) || 8,
+                BatchSize: parseInt(byId('bpBatch').value, 10) || 15,
+                TimeoutSeconds: parseInt(byId('bpTimeout').value, 10) || 120,
+                RetryCount: parseInt(byId('bpRetry').value, 10) || 0,
+                EnableMainPrices: byId('bpMain').checked,
+                EnableMinistryPrices: byId('bpMin').checked,
+                EnableSpecialPrices: byId('bpSpec').checked
+            },
+            lsPos: {
+                Enabled: byId('lsEn').checked,
+                InvoicesEnabled: byId('lsInv').checked,
+                CreditNotesEnabled: byId('lsCrn').checked,
+                PollIntervalSeconds: parseInt(byId('lsPoll').value, 10) || 30,
+                MaxWorkers: parseInt(byId('lsWorkers').value, 10) || 4,
+                BatchSize: parseInt(byId('lsBatch').value, 10) || 50,
+                ServiceLayerTimeoutSeconds: parseInt(byId('lsTimeout').value, 10) || 300,
+                RetryCount: parseInt(byId('lsRetry').value, 10) || 0,
+                DefaultTaxCode: byId('lsTax').value.trim() || 'X0',
+                PrePostDuplicateCheck: byId('lsDupCheck').checked,
+                ReconcileOnTimeout: byId('lsReconcile').checked
+            }
+        };
+        const res = await SaasUI.apiPost('@Url.Action("SaveModuleConfigs", "Config")', {
+            payloadJson: JSON.stringify(payload),
+            reason: byId('modReason').value.trim()
+        });
+        SaasUI.toast(res.message || 'Saved', res.ok ? 'success' : 'danger');
+        if (res.ok) loadState();
+    });
+
+    loadEmailSettings();
+    loadModuleConfigs();
+    previewDummy();
+    loadState();
+    loadConfigStatusStrip();
+})();
+</script>
+}

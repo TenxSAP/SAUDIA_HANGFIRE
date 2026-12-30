@@ -1,0 +1,11 @@
+-- ============================================================================
+-- PROPOSAL ONLY — DO NOT EXECUTE WITHOUT EXPLICIT APPROVAL
+-- File: Sql\Propose_SaveOne_PeriodicHdrRefresh.sql
+-- Purpose: In SP_TNX_BGPOST_SAVE_ONE, call SP_TNX_BGPOST_HDR_REFRESH after
+--          every save unconditionally, keeping all recovery logic intact.
+-- ============================================================================
+-- Replace lines 210-221 of 03_SP_TNX_BGPOST_SAVE_ONE.sql with:
+--
+--     CALL "SP_TNX_BGPOST_HDR_REFRESH"(:iHdrDocEntry, :iServiceInstance, :vDbNow);
+--
+-- ============================================================================

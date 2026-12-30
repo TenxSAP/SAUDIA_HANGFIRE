@@ -1,0 +1,173 @@
+@{
+    ViewBag.Title = "Request Detail";
+    int docEntry = ViewBag.DocEntry is int d ? d : 0;
+    string tenantId = Convert.ToString(ViewBag.TenantId ?? "");
+}
+
+<div class="grid" style="gap:12px;">
+    <div>
+        <a href="@Url.Action("Index", "Home")" class="btn btn-sm">&larr; Back to Home</a>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <div class="card-title" id="rdTitle">Request #@docEntry</div>
+                <div class="card-subtitle" id="rdSub">Loading request totals...</div>
+            </div>
+            <span class="badge badge-neutral" id="rdStatusBadge">-</span>
+        </div>
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:12px;">
+            <div><div class="kpi-label">Total documents</div><div class="kpi-value" id="rdTot">-</div></div>
+            <div><div class="kpi-label">Posted</div><div class="kpi-value" style="color:var(--success);" id="rdPosted">-</div></div>
+            <div><div class="kpi-label">Failed</div><div class="kpi-value" style="color:var(--danger);" id="rdFailed">-</div></div>
+            <div><div class="kpi-label">Waiting</div><div class="kpi-value" style="color:var(--warning);" id="rdWaiting">-</div></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Seconds per invoice, by line number</div>
+        </div>
+        <div id="rdChart" style="padding:12px;min-height:170px;"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+            <div>
+                <div class="card-title">Documents</div>
+                <div class="card-subtitle" id="rdCountLbl">Loading...</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input type="search" id="rdSearch" class="input input-sm" placeholder="Search GRPO or AP DocEntry/DocNum..." style="width:240px;max-width:100%;" />
+                <select id="rdStatusFilter" class="select input-sm" style="width:160px;">
+                    <option value="">All Statuses</option>
+                    <option value="COMPLETED">Posted (COMPLETED)</option>
+                    <option value="FAILED">Failed</option>
+                    <option value="WAITING">Waiting / Processing</option>
+                </select>
+            </div>
+        </div>
+        <div class="table-wrap" style="overflow-x:auto;">
+            <table class="saas-table">
+                <thead>
+                    <tr>
+                        <th>Line</th>
+                        <th>GRPO DocEntry</th>
+                        <th>AP DocEntry</th>
+                        <th>AP DocNum</th>
+                        <th>GRPO lines</th>
+                        <th>Seconds</th>
+                        <th>Posted at</th>
+                        <th>Status</th>
+                        <th>Error</th>
+                    </tr>
+                </thead>
+                <tbody id="rdBody">
+                    <tr><td colspan="9" style="text-align:center;padding:18px;color:var(--text-muted);">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="pagination" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+            <span id="rdPageInfo">Page 1</span>
+            <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-sm" id="rdPrev">Prev</button>
+                <button type="button" class="btn btn-sm" id="rdNext">Next</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+<script>
+(function () {
+    var docEntry = @docEntry;
+    var tenantId = '@HttpUtility.JavaScriptStringEncode(tenantId)';
+    var dataUrl = '@Url.Action("RequestDetailData", "BackgroundAp")';
+    var page = 1, pageSize = 50, totalCount = 0, searchTimer = null;
+
+    function loadPage() {
+        var q = encodeURIComponent((document.getElementById('rdSearch').value || '').trim());
+        var st = encodeURIComponent(document.getElementById('rdStatusFilter').value || '');
+        var url = dataUrl + '?docEntry=' + encodeURIComponent(docEntry) + '&tenantId=' + encodeURIComponent(tenantId) + '&search=' + q + '&status=' + st + '&page=' + page + '&pageSize=' + pageSize;
+        SaasUI.apiGet(url).then(function (res) {
+            if (!res || !res.ok) {
+                document.getElementById('rdBody').innerHTML = '<tr><td colspan="9" style="color:var(--danger);text-align:center;padding:18px;">' + SaasUI.esc((res && res.message) || 'Failed to load request detail.') + '</td></tr>';
+                return;
+            }
+            var h = res.header || {};
+            var t = res.totals || {};
+            document.getElementById('rdTitle').textContent = (h.reqNo || ('Request #' + docEntry)) + ': document-wise detail';
+            document.getElementById('rdSub').textContent = 'DocEntry ' + (h.docEntry || docEntry) + (h.createdTs ? ' · Created ' + h.createdTs : '');
+            document.getElementById('rdStatusBadge').textContent = h.status || '-';
+            document.getElementById('rdTot').textContent = String(t.total != null ? t.total : 0);
+            document.getElementById('rdPosted').textContent = String(t.posted != null ? t.posted : 0);
+            document.getElementById('rdFailed').textContent = String(t.failed != null ? t.failed : 0);
+            document.getElementById('rdWaiting').textContent = String(t.waiting != null ? t.waiting : 0);
+
+            renderChart(res.chartPoints || []);
+
+            totalCount = res.totalCount || 0;
+            var maxP = Math.max(1, Math.ceil(totalCount / pageSize));
+            if (page > maxP) page = maxP;
+            document.getElementById('rdCountLbl').textContent = totalCount + ' matching document(s)';
+            document.getElementById('rdPageInfo').textContent = 'Page ' + page + ' of ' + maxP + ' (' + totalCount + ' rows)';
+            document.getElementById('rdPrev').disabled = page <= 1;
+            document.getElementById('rdNext').disabled = page >= maxP;
+
+            var rows = res.rows || [];
+            if (!rows.length) {
+                document.getElementById('rdBody').innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:18px;">no data</td></tr>';
+                return;
+            }
+            document.getElementById('rdBody').innerHTML = rows.map(function (r) {
+                var stLow = String(r.status || '').toUpperCase();
+                var stCls = stLow === 'COMPLETED' ? 'badge-success' : (stLow === 'FAILED' ? 'badge-danger' : 'badge-warning');
+                return '<tr>' +
+                    '<td class="mono">' + r.lineId + '</td>' +
+                    '<td class="mono">' + r.srcDocEntry + '</td>' +
+                    '<td class="mono">' + SaasUI.esc(r.apDocEntry || '-') + '</td>' +
+                    '<td class="mono">' + SaasUI.esc(r.apDocNum || '-') + '</td>' +
+                    '<td class="mono">' + (r.grpoLineCount != null ? r.grpoLineCount : 0) + '</td>' +
+                    '<td class="mono">' + Number(r.sec || 0).toFixed(1) + '</td>' +
+                    '<td class="mono">' + SaasUI.esc(r.postedAt || '-') + '</td>' +
+                    '<td><span class="badge ' + stCls + '">' + SaasUI.esc(r.status || '-') + '</span></td>' +
+                    '<td style="color:var(--danger);font-size:12px;max-width:260px;white-space:normal;">' + SaasUI.esc(r.errMsg || '') + '</td>' +
+                    '</tr>';
+            }).join('');
+        }).catch(function () {
+            document.getElementById('rdBody').innerHTML = '<tr><td colspan="9" style="color:var(--danger);text-align:center;padding:18px;">Error loading request detail.</td></tr>';
+        });
+    }
+
+    function renderChart(pts) {
+        var el = document.getElementById('rdChart');
+        var postedPts = (pts || []).filter(function (p) { return Number(p.sec || 0) > 0; });
+        if (!postedPts.length) {
+            el.innerHTML = '<div style="color:var(--text-muted);font-size:12px;">no data</div>';
+            return;
+        }
+        var W = 900, H = 170, L = 36, B = 22, w = W - L - 12, h = H - B - 12;
+        var maxSec = Math.max(10, ...postedPts.map(function (p) { return Number(p.sec || 0); }));
+        var poly = postedPts.map(function (p, i) {
+            var x = L + (postedPts.length > 1 ? (i / (postedPts.length - 1)) * w : w / 2);
+            var y = 12 + h - (Number(p.sec || 0) / maxSec) * h;
+            return Math.round(x) + ',' + Math.round(y);
+        }).join(' ');
+        el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:170px;">' +
+            '<polyline fill="none" stroke="var(--blue,#2563eb)" stroke-width="2" points="' + poly + '" />' +
+            '<text x="' + L + '" y="14" font-size="11" fill="currentColor">Max ' + maxSec.toFixed(1) + 's across ' + postedPts.length + ' lines</text>' +
+            '</svg>';
+    }
+
+    document.getElementById('rdSearch').addEventListener('input', function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { page = 1; loadPage(); }, 250);
+    });
+    document.getElementById('rdStatusFilter').addEventListener('change', function () { page = 1; loadPage(); });
+    document.getElementById('rdPrev').addEventListener('click', function () { if (page > 1) { page--; loadPage(); } });
+    document.getElementById('rdNext').addEventListener('click', function () { page++; loadPage(); });
+    loadPage();
+})();
+</script>
+}

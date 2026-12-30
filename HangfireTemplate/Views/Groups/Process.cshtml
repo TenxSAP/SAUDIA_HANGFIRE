@@ -1,0 +1,621 @@
+@{
+    string groupKey = Convert.ToString(ViewBag.GroupKey ?? "close-documents");
+    string processKey = Convert.ToString(ViewBag.ProcessKey ?? "close-po");
+}
+
+<div style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <a href="@Url.Action("Group", "Groups", new { id = groupKey })" class="btn btn-sm">&larr; Back to Group</a>
+    <div id="procToolbar" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+</div>
+
+<section class="card" style="margin-bottom:16px;">
+    <div class="card-header">
+        <div>
+            <div class="card-title" id="pTitle">@ViewBag.Title</div>
+            <div class="card-subtitle" id="pSub">Loading...</div>
+        </div>
+        <span id="pBadge" class="badge badge-neutral">-</span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border,#e5e7eb);">
+        <button type="button" class="btn btn-sm btn-primary ptab-btn" data-ptab="overview">Overview</button>
+        <button type="button" class="btn btn-sm ptab-btn" data-ptab="config">Configuration</button>
+        <button type="button" class="btn btn-sm ptab-btn" data-ptab="history">Execution History</button>
+        <button type="button" class="btn btn-sm ptab-btn" data-ptab="records">Record History</button>
+        <button type="button" class="btn btn-sm ptab-btn" data-ptab="errors">Errors &amp; Recovery</button>
+        <button type="button" class="btn btn-sm ptab-btn" data-ptab="posting">Posting Log</button>
+        <button type="button" class="btn btn-sm ptab-btn" data-ptab="logs">Logs</button>
+    </div>
+    <div style="padding:16px;">
+        <div class="ptab-pane" data-ppane="overview" id="paneOverview">Loading...</div>
+        <div class="ptab-pane" data-ppane="config" style="display:none;">
+            <div id="cfgFields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px;"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input id="cfgReason" type="text" class="input" placeholder="Change reason (optional)" style="width:260px;" />
+                <button type="button" class="btn btn-primary btn-sm" id="btnSaveProcCfg">Save</button>
+                <button type="button" class="btn btn-sm" id="btnReloadProcCfg">Cancel / Reload</button>
+            </div>
+        </div>
+        <div class="ptab-pane" data-ppane="history" style="display:none;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+                <select id="ehSts" class="select" style="width:130px;"><option value="">All</option><option value="OK">OK</option><option value="FAILED">FAILED</option><option value="UNCERTAIN">UNCERTAIN</option><option value="RECOVERED">RECOVERED</option></select>
+                <input id="ehExec" type="text" class="input" placeholder="Exec ID..." style="width:150px;" />
+                <button type="button" class="btn btn-sm" id="btnEhFilter">Filter</button>
+            </div>
+            <div class="table-wrap"><table class="saas-table"><thead><tr><th>Exec ID</th><th>Trigger</th><th>Tenant</th><th>Status</th><th>Duration</th><th>Start (UTC)</th><th>Error</th></tr></thead><tbody id="ehBody"></tbody></table></div>
+        </div>
+        <div class="ptab-pane" data-ppane="records" style="display:none;">
+            <div class="table-wrap"><table class="saas-table"><thead><tr><th>Doc No</th><th>Type</th><th>SAP DocEntry</th><th>SAP DocNum</th><th>Tenant</th><th>Status</th><th>Attempts</th><th>Response / Error</th></tr></thead><tbody id="rhBody"></tbody></table></div>
+        </div>
+        <div class="ptab-pane" data-ppane="errors" style="display:none;">
+            <div class="table-wrap"><table class="saas-table"><thead><tr><th>Doc No</th><th>Status</th><th>Category</th><th>Details</th><th>Action</th></tr></thead><tbody id="errBody"></tbody></table></div>
+        </div>
+        <div class="ptab-pane" data-ppane="logs" style="display:none;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:8px 10px;background:var(--bg-soft,#f8fafc);border-radius:6px;">
+                <span style="font-size:12px;font-weight:600;">Date Browser:</span>
+                <select id="plYear" class="select" style="width:95px;"><option value="">All Years</option></select>
+                <select id="plMonth" class="select" style="width:95px;"><option value="">All Months</option></select>
+                <select id="plDatePick" class="select" style="width:135px;"><option value="">Recent Dates</option></select>
+                <input id="plFromTime" type="time" class="input input-sm" title="From Time" style="width:105px;" />
+                <input id="plToTime" type="time" class="input input-sm" title="To Time" style="width:105px;" />
+                <select id="plEnv" class="select" style="width:105px;">
+                    <option value="">All Env</option>
+                    <option value="TEST">TEST</option>
+                    <option value="LIVE">LIVE</option>
+                </select>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+                <select id="plLevel" class="select" style="width:110px;">
+                    <option value="">All Levels</option>
+                    <option value="INFO">INFO</option>
+                    <option value="WARNING">WARNING</option>
+                    <option value="ERROR">ERROR</option>
+                </select>
+                <label style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;">
+                    <input type="checkbox" id="plErrOnly" /> Errors Only
+                </label>
+                <input id="plMethod" type="text" class="input input-sm" placeholder="Method / Stage..." style="width:140px;" />
+                <input id="plExec" type="text" class="input input-sm" placeholder="Execution ID..." style="width:140px;" />
+                <input id="plTenant" type="text" class="input input-sm" placeholder="Tenant / Company..." style="width:130px;" />
+                <input id="plRecord" type="text" class="input input-sm" placeholder="Record ID..." style="width:110px;" />
+                <input id="plQuery" type="text" class="input input-sm" placeholder="Keyword search..." style="width:170px;" />
+                <input id="plFrom" type="date" class="input input-sm" title="From Date" style="width:130px;" />
+                <input id="plTo" type="date" class="input input-sm" title="To Date" style="width:130px;" />
+                <select id="plSort" class="select" style="width:115px;">
+                    <option value="desc">Newest First</option>
+                    <option value="asc">Oldest First</option>
+                </select>
+                <select id="plPageSize" class="select" style="width:95px;">
+                    <option value="50">50 / pg</option>
+                    <option value="100">100 / pg</option>
+                    <option value="200">200 / pg</option>
+                </select>
+                <select id="plAuto" class="select" style="width:125px;">
+                    <option value="0">Auto-Refresh: Off</option>
+                    <option value="5000">Every 5s</option>
+                    <option value="15000">Every 15s</option>
+                    <option value="30000">Every 30s</option>
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" id="btnPlFilter">Search</button>
+                <button type="button" class="btn btn-sm" id="btnPlClear">Clear</button>
+                <a id="btnPlDownload" class="btn btn-sm" href="#" target="_blank">Download Logs</a>
+                <a id="btnPlDownloadErr" class="btn btn-sm" href="#" target="_blank">Download Errors</a>
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <span id="plMeta">Click Logs tab to load...</span>
+                <span id="plRefreshInfo"></span>
+            </div>
+            <div class="table-wrap" style="max-height:420px;overflow:auto;">
+                <table class="saas-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Level</th>
+                            <th>Method / Stage</th>
+                            <th>Exec ID</th>
+                            <th>Tenant</th>
+                            <th>Record</th>
+                            <th>Message</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="plBody"><tr><td colspan="8" style="color:var(--text-muted);">Click Logs tab to load...</td></tr></tbody>
+                </table>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+                <span id="plPageInfo" class="kpi-label">Page 1</span>
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn btn-xs" id="btnPlPrev">Prev</button>
+                    <button type="button" class="btn btn-xs" id="btnPlNext">Next</button>
+                </div>
+            </div>
+        </div>
+        <div class="ptab-pane" data-ppane="posting" style="display:none;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+                <button type="button" class="btn btn-primary btn-sm" id="btnPpModeAll">Posting Log</button>
+                <button type="button" class="btn btn-sm" id="btnPpModeErr">Errors Only</button>
+                <button type="button" class="btn btn-sm" id="btnPpRefresh">Refresh</button>
+                <button type="button" class="btn btn-sm" id="btnPpCheckNow">Check Now</button>
+                <span style="width:1px;height:20px;background:var(--border,#e5e7eb);"></span>
+                <input id="ppExec" type="text" class="input input-sm" placeholder="Execution ID..." style="width:140px;" />
+                <select id="ppStatus" class="select" style="width:145px;">
+                    <option value="">All Statuses</option>
+                    <option value="PENDING">PENDING</option>
+                    <option value="QUEUED">QUEUED</option>
+                    <option value="PROCESSING">PROCESSING</option>
+                    <option value="POSTED">POSTED</option>
+                    <option value="SUCCESS">SUCCESS</option>
+                    <option value="FAILED">FAILED</option>
+                    <option value="RETRYING">RETRYING</option>
+                    <option value="UNCERTAIN">UNCERTAIN</option>
+                    <option value="RECONCILIATION_REQUIRED">RECONCILIATION_REQUIRED</option>
+                    <option value="SKIPPED">SKIPPED</option>
+                </select>
+                <input id="ppQuery" type="text" class="input input-sm" placeholder="Search doc / SAP / error..." style="width:170px;" />
+                <input id="ppFrom" type="date" class="input input-sm" style="width:130px;" />
+                <input id="ppTo" type="date" class="input input-sm" style="width:130px;" />
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <span id="ppMeta">Click Posting Log tab to load...</span>
+                <span id="ppChecked"></span>
+            </div>
+            <div class="table-wrap" style="max-height:420px;overflow:auto;">
+                <table class="saas-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Process</th>
+                            <th>Posting Type</th>
+                            <th>Exec ID</th>
+                            <th>Job ID</th>
+                            <th>Method</th>
+                            <th>Source / Doc No</th>
+                            <th>SAP Obj / Entry / Num</th>
+                            <th>Tenant / Company</th>
+                            <th>Status</th>
+                            <th>Attempt</th>
+                            <th>Duration</th>
+                            <th>Response / Error</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ppBody"><tr><td colspan="14" style="color:var(--text-muted);">Click Posting Log tab to load...</td></tr></tbody>
+                </table>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+                <span id="ppPageInfo" class="kpi-label">Page 1</span>
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn btn-xs" id="btnPpPrev">Prev</button>
+                    <button type="button" class="btn btn-xs" id="btnPpNext">Next</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section scripts {
+<script>
+(function () {
+    var gk = '@Html.Raw(HttpUtility.JavaScriptStringEncode(groupKey))';
+    var pk = '@Html.Raw(HttpUtility.JavaScriptStringEncode(processKey))';
+    var currentSettings = {};
+
+    Array.prototype.forEach.call(document.querySelectorAll('.ptab-btn'), function (b) {
+        b.addEventListener('click', function () {
+            var tab = b.getAttribute('data-ptab');
+            Array.prototype.forEach.call(document.querySelectorAll('.ptab-btn'), function (x) { x.classList.toggle('btn-primary', x === b); });
+            Array.prototype.forEach.call(document.querySelectorAll('.ptab-pane'), function (p) { p.style.display = (p.getAttribute('data-ppane') === tab) ? '' : 'none'; });
+            if (tab === 'logs') loadLogs();
+            if (tab === 'posting') loadProcPostingLogs(false);
+        });
+    });
+
+    async function loadProcess() {
+        const res = await SaasUI.apiGet('@Url.Action("ProcessData", "Groups")?groupId=' + encodeURIComponent(gk) + '&processId=' + encodeURIComponent(pk));
+        if (!res || !res.ok || !res.process) return;
+        const p = res.process;
+        currentSettings = res.settings || {};
+        document.getElementById('pTitle').textContent = p.DisplayName;
+        document.getElementById('pSub').textContent = 'Group: ' + gk + ' | Process ID: ' + pk + ' | Hangfire Job: ' + p.HangfireJobId + ' | Config v' + res.configVersion;
+        document.getElementById('pBadge').textContent = p.StatusText;
+
+        if (gk !== 'attendance') {
+            document.getElementById('procToolbar').innerHTML =
+                '<button type="button" class="btn btn-sm btn-success pa-btn" data-a="start">Start</button>'
+                + '<button type="button" class="btn btn-sm btn-warning pa-btn" data-a="pause">Pause</button>'
+                + '<button type="button" class="btn btn-sm pa-btn" data-a="stop">Stop</button>'
+                + '<button type="button" class="btn btn-sm pa-btn" data-a="restart">Restart</button>'
+                + '<button type="button" class="btn btn-sm pa-btn" data-a="' + (p.Enabled ? 'disable' : 'enable') + '">' + (p.Enabled ? 'Disable' : 'Enable') + '</button>'
+                + '<button type="button" class="btn btn-sm btn-primary pa-btn" data-a="runnow">Run Now</button>';
+            Array.prototype.forEach.call(document.querySelectorAll('.pa-btn'), function (b) {
+                b.addEventListener('click', async function () {
+                    const r = await SaasUI.apiPost('@Url.Action("ProcessAction", "Groups")', { groupId: gk, processId: pk, actionType: b.getAttribute('data-a') });
+                    SaasUI.toast(r.message || 'Done', r.ok ? 'success' : 'danger');
+                    loadProcess();
+                });
+            });
+        }
+
+        document.getElementById('paneOverview').innerHTML =
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;font-size:13px;">'
+            + '<div><strong>Mode:</strong> ' + SaasUI.esc(p.Mode) + '</div>'
+            + '<div><strong>Schedule / Poll:</strong> ' + SaasUI.esc(p.ScheduleText) + '</div>'
+            + '<div><strong>Workers:</strong> ' + p.ActiveWorkers + ' / ' + p.ConfiguredWorkers + '</div>'
+            + '<div><strong>Batch Size:</strong> ' + p.BatchSize + '</div>'
+            + '<div><strong>Processed:</strong> ' + p.TotalProcessed + ' (OK ' + p.SuccessCount + ' / Fail ' + p.FailedCount + ' / Unc ' + p.UncertainCount + ')</div>'
+            + '<div><strong>Duration:</strong> ' + (p.LastDurationMs || 0) + ' ms</div>'
+            + '</div>'
+            + (pk === 'price-update' ? renderMethodSections(res.methodRuns || []) : '');
+
+        function renderMethodSections(runs) {
+            var defs = [
+                { title: '1. Main Item Price Update', match: 'MainItemPrice' },
+                { title: '2. Ministry Price Update', match: 'MinistryPrice' },
+                { title: '3. Vendor Special Price Update', match: 'VendorSpecialPrice' }
+            ];
+            return '<div style="margin-top:16px;"><div style="font-weight:700;margin-bottom:8px;">Original Method Execution Tracking (Shared Parent Execution)</div>'
+                + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">'
+                + defs.map(function (d) {
+                    var m = runs.find(function (x) { return (x.MethodName || '').indexOf(d.match) === 0; });
+                    return '<div style="border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:12px;font-size:12px;">'
+                        + '<div style="font-weight:700;margin-bottom:4px;">' + SaasUI.esc(d.title) + '</div>'
+                        + '<div class="mono" style="color:var(--text-muted);font-size:11px;margin-bottom:6px;">' + SaasUI.esc(m ? m.MethodName : d.match) + '</div>'
+                        + '<div><strong>Parent Exec ID:</strong> <span class="mono">' + SaasUI.esc(m ? m.ParentExecutionId : '-') + '</span></div>'
+                        + '<div><strong>Last Result:</strong> ' + SaasUI.esc(m ? m.Status : 'Never Executed') + '</div>'
+                        + '<div><strong>Last Run:</strong> <span class="mono">' + SaasUI.esc(m ? String(m.StartUtc || '').slice(0, 19) : '-') + '</span></div>'
+                        + '<div><strong>Duration:</strong> <span class="mono">' + (m ? (m.DurationMs || 0) : 0) + ' ms</span></div>'
+                        + '<div><strong>Counts:</strong> Proc ' + (m ? m.ProcessedCount : 0) + ' · OK ' + (m ? m.SuccessCount : 0) + ' · Fail ' + (m ? m.FailedCount : 0) + ' · Skip ' + (m ? m.SkippedCount : 0) + '</div>'
+                        + (m && m.ErrorDetails ? '<div style="color:#b91c1c;margin-top:4px;">' + SaasUI.esc(m.ErrorDetails) + '</div>' : '')
+                        + '</div>';
+                }).join('')
+                + '</div></div>';
+        }
+
+        var unusedCfgKeys = { PreferServiceLayer: 1, EnablePrDrafts: 1, MaxWorkers: 1, MainPollIntervalSeconds: 1, MinistryPollIntervalSeconds: 1, SpecialPollIntervalSeconds: 1, MainBatchSize: 1, MinistryBatchSize: 1, SpecialBatchSize: 1 };
+        var keys = Object.keys(currentSettings).filter(function (k) { return !unusedCfgKeys[k]; });
+        document.getElementById('cfgFields').innerHTML = keys.length ? keys.map(function (k) {
+            var v = currentSettings[k];
+            if (typeof v === 'boolean') {
+                return '<div><label style="display:flex;align-items:center;gap:8px;font-weight:600;"><input type="checkbox" class="pcfg-in" data-k="' + SaasUI.esc(k) + '" ' + (v ? 'checked' : '') + ' /> ' + SaasUI.esc(k) + '</label></div>';
+            }
+            return '<div><label class="kpi-label">' + SaasUI.esc(k) + '</label><input type="text" class="input input-sm pcfg-in" data-k="' + SaasUI.esc(k) + '" value="' + SaasUI.esc(v == null ? '' : String(v)) + '" /></div>';
+        }).join('') : '<div style="color:var(--text-muted);">No editable settings for this process.</div>';
+    }
+
+    document.getElementById('btnReloadProcCfg').addEventListener('click', loadProcess);
+    document.getElementById('btnSaveProcCfg').addEventListener('click', async function () {
+        var payload = {};
+        Array.prototype.forEach.call(document.querySelectorAll('.pcfg-in'), function (el) {
+            var k = el.getAttribute('data-k');
+            if (el.type === 'checkbox') payload[k] = el.checked;
+            else if (typeof currentSettings[k] === 'number') payload[k] = parseInt(el.value, 10) || 0;
+            else payload[k] = el.value;
+        });
+        const r = await SaasUI.apiPost('@Url.Action("SaveProcessConfig", "Groups")', {
+            groupId: gk, processId: pk, payloadJson: JSON.stringify(payload), reason: document.getElementById('cfgReason').value.trim()
+        });
+        SaasUI.toast(r.message || 'Saved', r.ok ? 'success' : 'danger');
+        if (r.ok) loadProcess();
+    });
+
+    async function loadHist() {
+        var qs = 'groupId=' + encodeURIComponent(gk) + '&processId=' + encodeURIComponent(pk)
+            + '&status=' + encodeURIComponent(document.getElementById('ehSts').value)
+            + '&executionId=' + encodeURIComponent(document.getElementById('ehExec').value.trim());
+        const res = await SaasUI.apiGet('@Url.Action("ExecutionHistory", "Groups")?' + qs);
+        if (!res || !res.ok) return;
+        document.getElementById('ehBody').innerHTML = (res.rows || []).map(function (h) {
+            return '<tr class="eh-row" data-exec="' + SaasUI.esc(h.ExecutionId) + '" style="cursor:pointer;" title="Click to view execution &amp; log correlation"><td class="mono" style="color:var(--primary);text-decoration:underline;">' + SaasUI.esc(h.ExecutionId) + '</td><td>' + SaasUI.esc(h.TriggerType) + '</td><td class="mono">' + SaasUI.esc(h.TenantId) + '</td><td>' + SaasUI.esc(h.Status) + '</td><td class="mono">' + (h.DurationMs || 0) + ' ms</td><td class="mono">' + SaasUI.esc(String(h.StartUtc || '').slice(0, 19)) + '</td><td style="font-size:11px;">' + SaasUI.esc(h.ErrorDetails || '-') + '</td></tr>';
+        }).join('') || '<tr><td colspan="7">No executions yet.</td></tr>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('.eh-row'), function (tr) {
+            tr.addEventListener('click', function () { openExecDetails(tr.getAttribute('data-exec')); });
+        });
+
+        const rRes = await SaasUI.apiGet('@Url.Action("RecordHistory", "Groups")?groupId=' + encodeURIComponent(gk) + '&processId=' + encodeURIComponent(pk));
+        var recs = (rRes && rRes.rows) ? rRes.rows : [];
+        document.getElementById('rhBody').innerHTML = recs.map(function (r) {
+            return '<tr><td class="mono">' + SaasUI.esc(r.DocumentNumber) + '</td><td>' + SaasUI.esc(r.DocumentType) + '</td><td class="mono">' + SaasUI.esc(r.SapDocEntry || '-') + '</td><td class="mono">' + SaasUI.esc(r.SapDocNum || '-') + '</td><td class="mono">' + SaasUI.esc(r.TenantId) + '</td><td>' + SaasUI.esc(r.Status) + '</td><td class="mono">' + (r.AttemptCount || 1) + '</td><td style="font-size:11px;">' + SaasUI.esc(r.ErrorDetails || r.SapResponse || '-') + '</td></tr>';
+        }).join('') || '<tr><td colspan="8">No records yet.</td></tr>';
+
+        var errs = recs.filter(function (x) { return x.Status === 'FAILED' || x.Status === 'UNCERTAIN'; });
+        document.getElementById('errBody').innerHTML = errs.map(function (e) {
+            var btn = e.Status === 'UNCERTAIN'
+                ? '<button type="button" class="btn btn-xs btn-warning rec-recon" data-id="' + SaasUI.esc(e.Id) + '">Reconcile</button>'
+                : '<button type="button" class="btn btn-xs btn-primary rec-retry" data-id="' + SaasUI.esc(e.Id) + '">Retry</button>';
+            return '<tr><td class="mono">' + SaasUI.esc(e.DocumentNumber) + '</td><td>' + SaasUI.esc(e.Status) + '</td><td>' + SaasUI.esc(e.ErrorCategory || '-') + '</td><td style="font-size:11px;">' + SaasUI.esc(e.ErrorDetails || '-') + '</td><td>' + btn + '</td></tr>';
+        }).join('') || '<tr><td colspan="5">No errors or uncertain transactions.</td></tr>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('.rec-retry'), function (b) {
+            b.addEventListener('click', async function () {
+                const rr = await SaasUI.apiPost('@Url.Action("RetryRecord", "Groups")', { recordId: b.getAttribute('data-id') });
+                SaasUI.toast(rr.message || 'Done', rr.ok ? 'success' : 'danger');
+            });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('.rec-recon'), function (b) {
+            b.addEventListener('click', async function () {
+                const rr = await SaasUI.apiPost('@Url.Action("ReconcileRecord", "Groups")', { recordId: b.getAttribute('data-id') });
+                SaasUI.toast(rr.message || 'Done', rr.ok ? 'success' : 'danger');
+                loadHist();
+            });
+        });
+    }
+
+    async function openExecDetails(execId) {
+        if (!execId) return;
+        const d = await SaasUI.apiGet('@Url.Action("ExecutionDetails", "Groups")?groupId=' + encodeURIComponent(gk) + '&executionId=' + encodeURIComponent(execId));
+        if (!d || !d.ok) { SaasUI.toast((d && d.error) || 'Could not load execution details', 'danger'); return; }
+        var j = d.job || {};
+        var html = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:12px;font-size:12px;">'
+            + '<div><strong>Execution ID:</strong> <span class="mono">' + SaasUI.esc(d.executionId) + '</span></div>'
+            + '<div><strong>Process:</strong> ' + SaasUI.esc(j.ProcessKey || j.Module || '-') + '</div>'
+            + '<div><strong>Status:</strong> ' + SaasUI.esc(j.Status || '-') + '</div>'
+            + '<div><strong>Tenant:</strong> <span class="mono">' + SaasUI.esc(j.TenantId || '-') + ' / ' + SaasUI.esc(j.CompanyDb || '-') + '</span></div>'
+            + '<div><strong>Duration:</strong> <span class="mono">' + (j.DurationMs || 0) + ' ms</span></div>'
+            + '<div><strong>Start (UTC):</strong> <span class="mono">' + SaasUI.esc(String(j.StartUtc || '').replace('T', ' ').slice(0, 19)) + '</span></div>'
+            + '</div>';
+        if (d.methods && d.methods.length) {
+            html += '<h4 style="margin:10px 0 6px;">Method-Wise Results (' + d.methods.length + ')</h4>'
+                + '<div class="table-wrap" style="max-height:150px;overflow:auto;"><table class="saas-table"><thead><tr><th>Method</th><th>Status</th><th>Duration</th><th>Processed / OK / Fail</th><th>Error</th></tr></thead><tbody>'
+                + d.methods.map(function (m) {
+                    return '<tr><td>' + SaasUI.esc(m.MethodName) + '</td><td>' + SaasUI.esc(m.Status) + '</td><td class="mono">' + (m.DurationMs || 0) + ' ms</td><td class="mono">' + (m.ProcessedCount || 0) + ' / ' + (m.SuccessCount || 0) + ' / ' + (m.FailedCount || 0) + '</td><td style="font-size:11px;">' + SaasUI.esc(m.ErrorDetails || '-') + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        if (d.records && d.records.length) {
+            html += '<h4 style="margin:10px 0 6px;">Record Results (' + d.records.length + ')</h4>'
+                + '<div class="table-wrap" style="max-height:160px;overflow:auto;"><table class="saas-table"><thead><tr><th>Doc No</th><th>SAP DocEntry</th><th>Status</th><th>Error / Response</th></tr></thead><tbody>'
+                + d.records.map(function (r) {
+                    return '<tr><td class="mono">' + SaasUI.esc(r.DocumentNumber) + '</td><td class="mono">' + SaasUI.esc(r.SapDocEntry || '-') + '</td><td>' + SaasUI.esc(r.Status) + '</td><td style="font-size:11px;">' + SaasUI.esc(r.ErrorDetails || r.SapResponse || '-') + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        var logs = d.logs || [];
+        html += '<h4 style="margin:10px 0 6px;">Execution-Linked Logs (' + logs.length + ')</h4>'
+            + '<pre style="max-height:200px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;font-size:11px;">'
+            + SaasUI.esc(logs.length ? logs.map(function (l) { return l.RawLine || (l.Timestamp + ' | ' + l.Level + ' | ' + l.Message); }).join('\n') : 'No correlated log lines found for this execution ID.')
+            + '</pre>';
+        SaasUI.openModal('Execution Details: ' + d.executionId, html);
+    }
+
+    var plPage = 1, plTotal = 0, plPrevTotal = null, plTimer = null, plEntries = [], plAvailDates = [], plDatesLoaded = false;
+    async function loadProcAvailDates() {
+        if (plDatesLoaded) return;
+        plDatesLoaded = true;
+        const r = await SaasUI.apiGet('@Url.Action("AvailableLogDates", "Groups")?groupId=' + encodeURIComponent(gk) + '&processId=' + encodeURIComponent(pk));
+        plAvailDates = (r && r.dates) ? r.dates : [];
+        var years = [];
+        plAvailDates.forEach(function (d) { if (years.indexOf(d.Year) < 0) years.push(d.Year); });
+        document.getElementById('plYear').innerHTML = '<option value="">All Years</option>' + years.map(function (y) { return '<option value="' + y + '">' + y + '</option>'; }).join('');
+        refreshProcMonthAndDate();
+    }
+    function refreshProcMonthAndDate() {
+        var y = document.getElementById('plYear').value;
+        var months = [];
+        plAvailDates.filter(function (d) { return !y || d.Year === y; }).forEach(function (d) { if (months.indexOf(d.Month) < 0) months.push(d.Month); });
+        var curM = document.getElementById('plMonth').value;
+        document.getElementById('plMonth').innerHTML = '<option value="">All Months</option>' + months.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('');
+        if (months.indexOf(curM) >= 0) document.getElementById('plMonth').value = curM;
+        var m = document.getElementById('plMonth').value;
+        var dates = plAvailDates.filter(function (d) { return (!y || d.Year === y) && (!m || d.Month === m); });
+        document.getElementById('plDatePick').innerHTML = '<option value="">Recent Dates</option>' + dates.map(function (d) {
+            return '<option value="' + d.Date + '">' + d.Date + (d.HasErrorLog ? ' (!)' : '') + '</option>';
+        }).join('');
+    }
+    function buildLogQs(includePaging, forceErrorsOnly) {
+        var errOnly = forceErrorsOnly ? true : document.getElementById('plErrOnly').checked;
+        var qs = 'groupId=' + encodeURIComponent(gk)
+            + '&processId=' + encodeURIComponent(pk)
+            + '&level=' + encodeURIComponent(document.getElementById('plLevel').value)
+            + '&errorsOnly=' + (errOnly ? 'true' : 'false')
+            + '&method=' + encodeURIComponent(document.getElementById('plMethod').value.trim())
+            + '&executionId=' + encodeURIComponent(document.getElementById('plExec').value.trim())
+            + '&tenant=' + encodeURIComponent(document.getElementById('plTenant').value.trim())
+            + '&environment=' + encodeURIComponent(document.getElementById('plEnv').value)
+            + '&recordId=' + encodeURIComponent(document.getElementById('plRecord').value.trim())
+            + '&query=' + encodeURIComponent(document.getElementById('plQuery').value.trim())
+            + '&fromDate=' + encodeURIComponent(document.getElementById('plFrom').value)
+            + '&toDate=' + encodeURIComponent(document.getElementById('plTo').value)
+            + '&fromTime=' + encodeURIComponent(document.getElementById('plFromTime').value)
+            + '&toTime=' + encodeURIComponent(document.getElementById('plToTime').value)
+            + '&sortAsc=' + (document.getElementById('plSort').value === 'asc' ? 'true' : 'false');
+        if (includePaging) {
+            qs += '&page=' + plPage + '&pageSize=' + encodeURIComponent(document.getElementById('plPageSize').value);
+        }
+        return qs;
+    }
+
+    function levelBadge(lvl) {
+        var c = lvl === 'ERROR' ? '#dc2626' : (lvl === 'WARNING' || lvl === 'WARN' ? '#d97706' : '#0284c7');
+        return '<span style="font-weight:700;color:' + c + ';">' + SaasUI.esc(lvl || 'INFO') + '</span>';
+    }
+
+    async function loadLogs() {
+        loadProcAvailDates();
+        document.getElementById('btnPlDownload').href = '@Url.Action("DownloadProcessLogs", "Groups")?' + buildLogQs(false, false);
+        document.getElementById('btnPlDownloadErr').href = '@Url.Action("DownloadProcessLogs", "Groups")?' + buildLogQs(false, true);
+        const res = await SaasUI.apiGet('@Url.Action("ProcessLogs", "Groups")?' + buildLogQs(true, false));
+        if (!res || !res.ok) {
+            document.getElementById('plBody').innerHTML = '<tr><td colspan="8" style="color:#b91c1c;">' + SaasUI.esc((res && res.error) || 'Failed to load logs') + '</td></tr>';
+            return;
+        }
+        var newDelta = (plPrevTotal !== null && res.total > plPrevTotal) ? (' · New: +' + (res.total - plPrevTotal)) : '';
+        plPrevTotal = res.total || 0;
+        plTotal = res.total || 0;
+        plEntries = res.entries || [];
+        var ps = res.pageSize || 50;
+        var maxPg = Math.max(1, Math.ceil(plTotal / ps));
+        document.getElementById('plMeta').textContent = 'Area: ' + (res.area || '-') + ' (' + (res.logRoot || '') + ') · Matched: ' + glTotalText(plTotal) + newDelta + ' · Latest: ' + (res.latestTimestamp || 'None');
+        document.getElementById('plRefreshInfo').textContent = 'Live: ' + (plTimer ? 'ON' : 'OFF') + ' · Last refresh: ' + SaasUI.esc(String(res.lastRefreshUtc || '').replace('T', ' ').slice(0, 19));
+        document.getElementById('plPageInfo').textContent = 'Page ' + plPage + ' of ' + maxPg + ' (' + plTotal + ' total)';
+        document.getElementById('btnPlPrev').disabled = plPage <= 1;
+        document.getElementById('btnPlNext').disabled = plPage >= maxPg;
+
+        document.getElementById('plBody').innerHTML = plEntries.length ? plEntries.map(function (e, idx) {
+            return '<tr>'
+                + '<td class="mono" style="white-space:nowrap;font-size:11px;">' + SaasUI.esc(e.Timestamp || '-') + '</td>'
+                + '<td>' + levelBadge(e.Level) + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(e.Method || e.Stage || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(e.ExecutionId || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(e.Tenant || e.Company || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(e.RecordId || '-') + '</td>'
+                + '<td style="font-size:12px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + SaasUI.esc(e.Message || '') + '">' + SaasUI.esc(e.Message || '') + '</td>'
+                + '<td><button type="button" class="btn btn-xs pl-det" data-idx="' + idx + '">View</button></td>'
+                + '</tr>';
+        }).join('') : '<tr><td colspan="8" style="color:var(--text-muted);">No matching log lines found for area.</td></tr>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('.pl-det'), function (btn) {
+            btn.addEventListener('click', function () {
+                var e = plEntries[parseInt(btn.getAttribute('data-idx'), 10)];
+                if (!e) return;
+                var raw = e.RawLine || e.Message || '';
+                var msgText = e.Message || '';
+                var exSplit = msgText.split(' | Exception: ');
+                var mainMsg = exSplit[0] || msgText;
+                var exText = exSplit.length > 1 ? exSplit.slice(1).join(' | Exception: ') : '';
+                var body = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;margin-bottom:10px;font-size:12px;">'
+                    + '<div><strong>Timestamp:</strong> <span class="mono">' + SaasUI.esc(e.Timestamp || '-') + '</span></div>'
+                    + '<div><strong>Level:</strong> ' + levelBadge(e.Level) + '</div>'
+                    + '<div><strong>Area:</strong> <span class="mono">' + SaasUI.esc(e.Process || '-') + '</span></div>'
+                    + '<div><strong>Method / Stage:</strong> <span class="mono">' + SaasUI.esc(e.Method || e.Stage || '-') + '</span></div>'
+                    + '<div><strong>Execution ID:</strong> <span class="mono">' + SaasUI.esc(e.ExecutionId || '-') + '</span></div>'
+                    + '<div><strong>Tenant:</strong> <span class="mono">' + SaasUI.esc(e.Tenant || '-') + '</span></div>'
+                    + '<div><strong>Record ID:</strong> <span class="mono">' + SaasUI.esc(e.RecordId || '-') + '</span></div>'
+                    + '<div><strong>File:</strong> <span class="mono">' + SaasUI.esc(e.FileName || '-') + ' #' + (e.LineNumber || 0) + '</span></div>'
+                    + '</div>'
+                    + '<pre style="max-height:300px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;font-size:12px;white-space:pre-wrap;word-break:break-word;">' + SaasUI.esc(raw) + '</pre>';
+                var footer = '<button type="button" class="btn btn-primary btn-sm" id="btnCopyProcLogMsg">Copy Message</button> '
+                    + (exText ? '<button type="button" class="btn btn-sm" id="btnCopyProcLogEx">Copy Exception</button> ' : '')
+                    + '<button type="button" class="btn btn-sm" id="btnCopyProcLogLine">Copy Raw / Stack</button> '
+                    + '<button type="button" class="btn btn-sm" onclick="SaasUI.closeModal()">Close</button>';
+                SaasUI.openModal('Log Entry Details', body, footer);
+                var cmsg = document.getElementById('btnCopyProcLogMsg');
+                if (cmsg) cmsg.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(mainMsg); SaasUI.toast('Copied message', 'success'); });
+                var cex = document.getElementById('btnCopyProcLogEx');
+                if (cex) cex.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(exText); SaasUI.toast('Copied exception', 'success'); });
+                var cbtn = document.getElementById('btnCopyProcLogLine');
+                if (cbtn) cbtn.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(raw); SaasUI.toast('Copied raw log', 'success'); });
+            });
+        });
+    }
+    function glTotalText(n) { return String(n || 0); }
+
+    document.getElementById('plYear').addEventListener('change', refreshProcMonthAndDate);
+    document.getElementById('plMonth').addEventListener('change', refreshProcMonthAndDate);
+    document.getElementById('plDatePick').addEventListener('change', function () {
+        if (this.value) {
+            document.getElementById('plFrom').value = this.value;
+            document.getElementById('plTo').value = this.value;
+        }
+        plPage = 1; loadLogs();
+    });
+    document.getElementById('btnPlFilter').addEventListener('click', function () { plPage = 1; loadLogs(); });
+    document.getElementById('btnPlClear').addEventListener('click', function () {
+        ['plYear', 'plMonth', 'plDatePick', 'plFromTime', 'plToTime', 'plEnv', 'plLevel', 'plMethod', 'plExec', 'plTenant', 'plRecord', 'plQuery', 'plFrom', 'plTo'].forEach(function (id) { document.getElementById(id).value = ''; });
+        document.getElementById('plErrOnly').checked = false;
+        document.getElementById('plSort').value = 'desc';
+        plPrevTotal = null; plPage = 1; loadLogs();
+    });
+    document.getElementById('btnPlPrev').addEventListener('click', function () { if (plPage > 1) { plPage--; loadLogs(); } });
+    document.getElementById('btnPlNext').addEventListener('click', function () { plPage++; loadLogs(); });
+    document.getElementById('plAuto').addEventListener('change', function () {
+        if (plTimer) { clearInterval(plTimer); plTimer = null; }
+        var ms = parseInt(this.value, 10) || 0;
+        if (ms > 0) plTimer = setInterval(loadLogs, ms);
+    });
+
+    var ppPage = 1, ppErrOnly = false, ppEntries = [];
+    async function loadProcPostingLogs(isCheckNow) {
+        var qs = 'groupId=' + encodeURIComponent(gk)
+            + '&processId=' + encodeURIComponent(pk)
+            + '&errorsOnly=' + (ppErrOnly ? 'true' : 'false')
+            + '&executionId=' + encodeURIComponent(document.getElementById('ppExec').value.trim())
+            + '&status=' + encodeURIComponent(document.getElementById('ppStatus').value)
+            + '&query=' + encodeURIComponent(document.getElementById('ppQuery').value.trim())
+            + '&fromDate=' + encodeURIComponent(document.getElementById('ppFrom').value)
+            + '&toDate=' + encodeURIComponent(document.getElementById('ppTo').value)
+            + '&page=' + ppPage + '&pageSize=50';
+        const res = await SaasUI.apiGet('@Url.Action("PostingLogs", "Groups")?' + qs);
+        if (!res || !res.ok) {
+            document.getElementById('ppBody').innerHTML = '<tr><td colspan="14" style="color:#b91c1c;">' + SaasUI.esc((res && res.error) || 'Failed to load posting logs') + '</td></tr>';
+            return;
+        }
+        if (isCheckNow) {
+            await loadProcess();
+            await loadHist();
+            SaasUI.toast('Read-only status & posting log check completed', 'success');
+        }
+        ppEntries = res.entries || [];
+        var maxPg = Math.max(1, Math.ceil((res.total || 0) / (res.pageSize || 50)));
+        document.getElementById('ppMeta').textContent = 'Area: ' + (res.area || '-') + ' · Mode: ' + (ppErrOnly ? 'Errors Only' : 'All Posting') + ' · Total: ' + (res.total || 0) + ' · Errors: ' + (res.errorCount || 0) + ' · Latest: ' + (res.latestTimestamp || 'None');
+        document.getElementById('ppChecked').textContent = 'Last Checked (UTC): ' + SaasUI.esc(res.lastCheckedUtc || '-');
+        document.getElementById('ppPageInfo').textContent = 'Page ' + ppPage + ' of ' + maxPg + ' (' + (res.total || 0) + ' total)';
+        document.getElementById('btnPpPrev').disabled = ppPage <= 1;
+        document.getElementById('btnPpNext').disabled = ppPage >= maxPg;
+
+        document.getElementById('ppBody').innerHTML = ppEntries.length ? ppEntries.map(function (p, idx) {
+            var stColor = (p.Status === 'FAILED' || p.Status === 'ERROR') ? '#dc2626' : (p.Status === 'UNCERTAIN' || p.Status === 'RECONCILIATION_REQUIRED' || p.Status === 'RETRYING' ? '#d97706' : '#16a34a');
+            return '<tr>'
+                + '<td class="mono" style="white-space:nowrap;font-size:11px;">' + SaasUI.esc(p.Timestamp || '-') + '</td>'
+                + '<td>' + SaasUI.esc(p.Process || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.PostingType || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.ExecutionId || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.JobId || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.Method || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.DocumentNumber || p.SourceId || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc((p.SapObjectType || '-') + ' / ' + (p.SapDocEntry || '-') + ' / ' + (p.SapDocNum || '-')) + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc((p.Tenant || '-') + ' / ' + (p.Company || '-')) + '</td>'
+                + '<td style="font-weight:700;color:' + stColor + ';">' + SaasUI.esc(p.Status || '-') + '</td>'
+                + '<td class="mono">' + (p.Attempt || 1) + '</td>'
+                + '<td class="mono">' + (p.DurationMs || 0) + ' ms</td>'
+                + '<td style="font-size:11px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + SaasUI.esc(p.Error || p.Response || '') + '">' + SaasUI.esc(p.Error || p.Response || '-') + '</td>'
+                + '<td><button type="button" class="btn btn-xs pp-det" data-idx="' + idx + '">Details</button></td>'
+                + '</tr>';
+        }).join('') : '<tr><td colspan="14" style="color:var(--text-muted);">No posting activity found for this process.</td></tr>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('.pp-det'), function (btn) {
+            btn.addEventListener('click', function () {
+                var p = ppEntries[parseInt(btn.getAttribute('data-idx'), 10)];
+                if (!p) return;
+                var errTxt = p.Error || p.ExceptionDetail || '';
+                var body = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;margin-bottom:10px;font-size:12px;">'
+                    + '<div><strong>Timestamp:</strong> <span class="mono">' + SaasUI.esc(p.Timestamp || '-') + '</span></div>'
+                    + '<div><strong>Process:</strong> ' + SaasUI.esc(p.Process || '-') + '</div>'
+                    + '<div><strong>Status:</strong> ' + SaasUI.esc(p.Status || '-') + '</div>'
+                    + '<div><strong>Execution ID:</strong> <span class="mono">' + SaasUI.esc(p.ExecutionId || '-') + '</span></div>'
+                    + '<div><strong>Method:</strong> <span class="mono">' + SaasUI.esc(p.Method || '-') + '</span></div>'
+                    + '<div><strong>Source / Doc No:</strong> <span class="mono">' + SaasUI.esc(p.DocumentNumber || p.SourceId || '-') + '</span></div>'
+                    + '<div><strong>SAP Obj / Entry / Num:</strong> <span class="mono">' + SaasUI.esc((p.SapObjectType || '-') + ' / ' + (p.SapDocEntry || '-') + ' / ' + (p.SapDocNum || '-')) + '</span></div>'
+                    + '<div><strong>Attempt / Recovery:</strong> ' + (p.Attempt || 1) + ' · ' + SaasUI.esc(p.RecoveryStatus || '-') + '</div>'
+                    + '</div>'
+                    + (p.Response ? '<div style="margin-bottom:6px;font-size:12px;"><strong>SAP Response:</strong> ' + SaasUI.esc(p.Response) + '</div>' : '')
+                    + '<pre style="max-height:260px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;font-size:12px;white-space:pre-wrap;word-break:break-word;">' + SaasUI.esc(errTxt || p.Response || 'No error details.') + '</pre>';
+                var footer = (p.ExecutionId ? '<button type="button" class="btn btn-primary btn-sm" id="btnPpExecLink">View Execution</button> ' : '')
+                    + (errTxt ? '<button type="button" class="btn btn-sm" id="btnPpCopyErr">Copy Error</button> ' : '')
+                    + '<button type="button" class="btn btn-sm" onclick="SaasUI.closeModal()">Close</button>';
+                SaasUI.openModal('Posting Entry Details', body, footer);
+                var exBtn = document.getElementById('btnPpExecLink');
+                if (exBtn) exBtn.addEventListener('click', function () { openExecDetails(p.ExecutionId); });
+                var cpBtn = document.getElementById('btnPpCopyErr');
+                if (cpBtn) cpBtn.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(errTxt); SaasUI.toast('Copied error details', 'success'); });
+            });
+        });
+    }
+
+    document.getElementById('btnPpModeAll').addEventListener('click', function () {
+        ppErrOnly = false; ppPage = 1;
+        this.classList.add('btn-primary'); document.getElementById('btnPpModeErr').classList.remove('btn-primary');
+        loadProcPostingLogs(false);
+    });
+    document.getElementById('btnPpModeErr').addEventListener('click', function () {
+        ppErrOnly = true; ppPage = 1;
+        this.classList.add('btn-primary'); document.getElementById('btnPpModeAll').classList.remove('btn-primary');
+        loadProcPostingLogs(false);
+    });
+    document.getElementById('btnPpRefresh').addEventListener('click', function () { loadProcPostingLogs(false); });
+    document.getElementById('btnPpCheckNow').addEventListener('click', function () { loadProcPostingLogs(true); });
+    document.getElementById('btnPpPrev').addEventListener('click', function () { if (ppPage > 1) { ppPage--; loadProcPostingLogs(false); } });
+    document.getElementById('btnPpNext').addEventListener('click', function () { ppPage++; loadProcPostingLogs(false); });
+
+    document.getElementById('btnEhFilter').addEventListener('click', loadHist);
+    loadProcess(); loadHist();
+})();
+</script>
+}

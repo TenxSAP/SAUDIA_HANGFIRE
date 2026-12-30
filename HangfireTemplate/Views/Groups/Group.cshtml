@@ -1,0 +1,702 @@
+@{
+    string groupKey = Convert.ToString(ViewBag.GroupKey ?? "close-documents");
+}
+
+<div style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <div style="display:flex;gap:8px;align-items:center;">
+        <a href="@Url.Action("Index", "Groups")" class="btn btn-sm">&larr; Overview</a>
+        <span id="grpQueueBadge" class="badge badge-neutral">queue: -</span>
+        <span id="grpPollerBadge" class="badge badge-neutral">poller: -</span>
+    </div>
+    <div id="grpToolbar" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+</div>
+
+<section class="card" style="margin-bottom:16px;">
+    <div class="card-header">
+        <div>
+            <div class="card-title" id="grpTitle">@ViewBag.Title</div>
+            <div class="card-subtitle" id="grpDesc">Loading...</div>
+        </div>
+        <span id="grpBadge" class="badge badge-neutral">-</span>
+    </div>
+    <div style="padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;">
+        <div><div class="kpi-label">Children (En/Run)</div><div class="kpi-value" id="kChild">-</div></div>
+        <div><div class="kpi-label">Processed</div><div class="kpi-value" id="kProc">0</div></div>
+        <div><div class="kpi-label">Success</div><div class="kpi-value" style="color:#16a34a;" id="kOk">0</div></div>
+        <div><div class="kpi-label">Failed</div><div class="kpi-value" style="color:#dc2626;" id="kFail">0</div></div>
+        <div><div class="kpi-label">Pending</div><div class="kpi-value" id="kPend">0</div></div>
+        <div><div class="kpi-label">Uncertain</div><div class="kpi-value" style="color:#d97706;" id="kUnc">0</div></div>
+        <div><div class="kpi-label">Last Execution</div><div class="mono" style="font-size:12px;margin-top:4px;" id="kLast">Never Executed</div></div>
+        <div><div class="kpi-label">Duration</div><div class="mono" style="font-size:12px;margin-top:4px;" id="kDur">0 ms</div></div>
+    </div>
+</section>
+
+<section class="card" style="margin-bottom:16px;">
+    <div class="card-header">
+        <div class="card-title">Child Processes</div>
+    </div>
+    <div class="table-wrap">
+        <table class="saas-table">
+            <thead>
+                <tr>
+                    <th>Process</th>
+                    <th>Enabled</th>
+                    <th>Runtime Status</th>
+                    <th>Schedule / Polling</th>
+                    <th>Last Execution (UTC)</th>
+                    <th>Processed (OK/Fail/Unc)</th>
+                    <th>Duration</th>
+                    <th>Last Error</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="childBody"><tr><td colspan="9">Loading...</td></tr></tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border,#e5e7eb);">
+        <button type="button" class="btn btn-sm btn-primary gtab-btn" data-gtab="history">Execution History</button>
+        <button type="button" class="btn btn-sm gtab-btn" data-gtab="records">Record History</button>
+        <button type="button" class="btn btn-sm gtab-btn" data-gtab="config">Configuration</button>
+        <button type="button" class="btn btn-sm gtab-btn" data-gtab="errors">Errors &amp; Recovery</button>
+        <button type="button" class="btn btn-sm gtab-btn" data-gtab="posting">Posting Log</button>
+        <button type="button" class="btn btn-sm gtab-btn" data-gtab="logs">Logs</button>
+    </div>
+
+    <div class="gtab-pane" data-gpane="history" style="padding:14px 16px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            <select id="ghStatus" class="select" style="width:130px;"><option value="">All Statuses</option><option value="OK">OK</option><option value="FAILED">FAILED</option><option value="UNCERTAIN">UNCERTAIN</option><option value="RECOVERED">RECOVERED</option></select>
+            <select id="ghTrig" class="select" style="width:130px;"><option value="">All Triggers</option><option value="scheduled">Scheduled</option><option value="continuous">Continuous</option><option value="manual">Manual</option></select>
+            <input id="ghTenant" type="text" class="input" placeholder="Tenant..." style="width:100px;" />
+            <input id="ghCompany" type="text" class="input" placeholder="Company..." style="width:110px;" />
+            <input id="ghExec" type="text" class="input" placeholder="Exec ID..." style="width:120px;" />
+            <input id="ghFrom" type="date" class="input" style="width:135px;" />
+            <input id="ghTo" type="date" class="input" style="width:135px;" />
+            <button type="button" class="btn btn-sm" id="btnGhFilter">Filter</button>
+        </div>
+        <div class="table-wrap" style="max-height:360px;overflow:auto;">
+            <table class="saas-table">
+                <thead><tr><th>Exec ID</th><th>Process</th><th>Trigger</th><th>Tenant / Company</th><th>Doc No</th><th>Status</th><th>Duration</th><th>SAP DocEntry</th><th>Error / Recovery</th></tr></thead>
+                <tbody id="ghBody"><tr><td colspan="9">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="gtab-pane" data-gpane="records" style="display:none;padding:14px 16px;">
+        <div class="table-wrap" style="max-height:360px;overflow:auto;">
+            <table class="saas-table">
+                <thead><tr><th>Process</th><th>Doc No</th><th>Type</th><th>SAP DocEntry</th><th>SAP DocNum</th><th>Tenant</th><th>Status</th><th>Attempts</th><th>Response / Error</th></tr></thead>
+                <tbody id="grBody"><tr><td colspan="9">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="gtab-pane" data-gpane="config" style="display:none;padding:14px 16px;">
+        <div id="grpCfgGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input id="grpCfgReason" type="text" class="input" placeholder="Change reason (optional)" style="width:260px;" />
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveGrpCfg">Save Configuration</button>
+            <button type="button" class="btn btn-sm" id="btnReloadGrpCfg">Cancel / Reload</button>
+        </div>
+    </div>
+
+    <div class="gtab-pane" data-gpane="errors" style="display:none;padding:14px 16px;">
+        <div class="table-wrap" style="max-height:360px;overflow:auto;">
+            <table class="saas-table">
+                <thead><tr><th>Process</th><th>Doc No</th><th>Status</th><th>Category</th><th>Details</th><th>Action</th></tr></thead>
+                <tbody id="geBody"><tr><td colspan="6">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="gtab-pane" data-gpane="logs" style="display:none;padding:14px 16px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:8px 10px;background:var(--bg-soft,#f8fafc);border-radius:6px;">
+            <span style="font-size:12px;font-weight:600;">Date Browser:</span>
+            <select id="glYear" class="select" style="width:95px;"><option value="">All Years</option></select>
+            <select id="glMonth" class="select" style="width:95px;"><option value="">All Months</option></select>
+            <select id="glDatePick" class="select" style="width:135px;"><option value="">Recent Dates</option></select>
+            <input id="glFromTime" type="time" class="input input-sm" title="From Time" style="width:105px;" />
+            <input id="glToTime" type="time" class="input input-sm" title="To Time" style="width:105px;" />
+            <select id="glEnv" class="select" style="width:105px;">
+                <option value="">All Env</option>
+                <option value="TEST">TEST</option>
+                <option value="LIVE">LIVE</option>
+            </select>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+            <select id="glLevel" class="select" style="width:110px;">
+                <option value="">All Levels</option>
+                <option value="INFO">INFO</option>
+                <option value="WARNING">WARNING</option>
+                <option value="ERROR">ERROR</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;">
+                <input type="checkbox" id="glErrOnly" /> Errors Only
+            </label>
+            <input id="glMethod" type="text" class="input input-sm" placeholder="Method / Stage..." style="width:140px;" />
+            <input id="glExec" type="text" class="input input-sm" placeholder="Execution ID..." style="width:140px;" />
+            <input id="glTenant" type="text" class="input input-sm" placeholder="Tenant / Company..." style="width:130px;" />
+            <input id="glRecord" type="text" class="input input-sm" placeholder="Record ID..." style="width:110px;" />
+            <input id="glQuery" type="text" class="input input-sm" placeholder="Keyword search..." style="width:170px;" />
+            <input id="glFrom" type="date" class="input input-sm" title="From Date" style="width:130px;" />
+            <input id="glTo" type="date" class="input input-sm" title="To Date" style="width:130px;" />
+            <select id="glSort" class="select" style="width:115px;">
+                <option value="desc">Newest First</option>
+                <option value="asc">Oldest First</option>
+            </select>
+            <select id="glPageSize" class="select" style="width:95px;">
+                <option value="50">50 / pg</option>
+                <option value="100">100 / pg</option>
+                <option value="200">200 / pg</option>
+            </select>
+            <select id="glAuto" class="select" style="width:125px;">
+                <option value="0">Auto-Refresh: Off</option>
+                <option value="5000">Every 5s</option>
+                <option value="15000">Every 15s</option>
+                <option value="30000">Every 30s</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btnGlFilter">Search</button>
+            <button type="button" class="btn btn-sm" id="btnGlClear">Clear</button>
+            <a id="btnGlDownload" class="btn btn-sm" href="#" target="_blank">Download Logs</a>
+            <a id="btnGlDownloadErr" class="btn btn-sm" href="#" target="_blank">Download Errors</a>
+        </div>
+        <div id="glStatusBar" style="font-size:12px;color:var(--text-muted);margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <span id="glMeta">Click Logs tab to load...</span>
+            <span id="glRefreshInfo"></span>
+        </div>
+        <div class="table-wrap" style="max-height:420px;overflow:auto;">
+            <table class="saas-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Level</th>
+                        <th>Method / Stage</th>
+                        <th>Exec ID</th>
+                        <th>Tenant</th>
+                        <th>Record</th>
+                        <th>Message</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody id="glBody"><tr><td colspan="8" style="color:var(--text-muted);">Click Logs tab to load...</td></tr></tbody>
+            </table>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+            <span id="glPageInfo" class="kpi-label">Page 1</span>
+            <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-xs" id="btnGlPrev">Prev</button>
+                <button type="button" class="btn btn-xs" id="btnGlNext">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="gtab-pane" data-gpane="posting" style="display:none;padding:14px 16px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnGpModeAll">Posting Log</button>
+            <button type="button" class="btn btn-sm" id="btnGpModeErr">Errors Only</button>
+            <button type="button" class="btn btn-sm" id="btnGpRefresh">Refresh</button>
+            <button type="button" class="btn btn-sm" id="btnGpCheckNow">Check Now</button>
+            <span style="width:1px;height:20px;background:var(--border,#e5e7eb);"></span>
+            <input id="gpExec" type="text" class="input input-sm" placeholder="Execution ID..." style="width:140px;" />
+            <select id="gpStatus" class="select" style="width:145px;">
+                <option value="">All Statuses</option>
+                <option value="PENDING">PENDING</option>
+                <option value="QUEUED">QUEUED</option>
+                <option value="PROCESSING">PROCESSING</option>
+                <option value="POSTED">POSTED</option>
+                <option value="SUCCESS">SUCCESS</option>
+                <option value="FAILED">FAILED</option>
+                <option value="RETRYING">RETRYING</option>
+                <option value="UNCERTAIN">UNCERTAIN</option>
+                <option value="RECONCILIATION_REQUIRED">RECONCILIATION_REQUIRED</option>
+                <option value="SKIPPED">SKIPPED</option>
+            </select>
+            <input id="gpQuery" type="text" class="input input-sm" placeholder="Search doc / SAP / error..." style="width:170px;" />
+            <input id="gpFrom" type="date" class="input input-sm" style="width:130px;" />
+            <input id="gpTo" type="date" class="input input-sm" style="width:130px;" />
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <span id="gpMeta">Click Posting Log tab to load...</span>
+            <span id="gpChecked"></span>
+        </div>
+        <div class="table-wrap" style="max-height:420px;overflow:auto;">
+            <table class="saas-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Process</th>
+                        <th>Posting Type</th>
+                        <th>Exec ID</th>
+                        <th>Job ID</th>
+                        <th>Method</th>
+                        <th>Source / Doc No</th>
+                        <th>SAP Obj / Entry / Num</th>
+                        <th>Tenant / Company</th>
+                        <th>Status</th>
+                        <th>Attempt</th>
+                        <th>Duration</th>
+                        <th>Response / Error</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody id="gpBody"><tr><td colspan="14" style="color:var(--text-muted);">Click Posting Log tab to load...</td></tr></tbody>
+            </table>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+            <span id="gpPageInfo" class="kpi-label">Page 1</span>
+            <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-xs" id="btnGpPrev">Prev</button>
+                <button type="button" class="btn btn-xs" id="btnGpNext">Next</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section scripts {
+<script>
+(function () {
+    var gk = '@Html.Raw(HttpUtility.JavaScriptStringEncode(groupKey))';
+    var loadedSettings = {};
+    var firstProcessKey = '';
+    function fmt(dt) { return dt ? String(dt).replace('T', ' ').slice(0, 19) : 'Never Executed'; }
+
+    Array.prototype.forEach.call(document.querySelectorAll('.gtab-btn'), function (b) {
+        b.addEventListener('click', function () {
+            var tab = b.getAttribute('data-gtab');
+            Array.prototype.forEach.call(document.querySelectorAll('.gtab-btn'), function (x) { x.classList.toggle('btn-primary', x === b); });
+            Array.prototype.forEach.call(document.querySelectorAll('.gtab-pane'), function (p) { p.style.display = (p.getAttribute('data-gpane') === tab) ? '' : 'none'; });
+            if (tab === 'logs') loadLogs();
+            if (tab === 'posting') loadPostingLogs(false);
+        });
+    });
+
+    async function loadGroup() {
+        const res = await SaasUI.apiGet('@Url.Action("GroupData", "Groups")?id=' + encodeURIComponent(gk));
+        if (!res || !res.ok || !res.group) return;
+        const g = res.group;
+        loadedSettings = res.groupSettings || {};
+        firstProcessKey = (g.Children && g.Children.length) ? g.Children[0].ProcessKey : '';
+
+        document.getElementById('grpTitle').textContent = g.DisplayName;
+        document.getElementById('grpDesc').textContent = g.Description + ' | Env: ' + (res.envKey || 'TEST') + ' | TZ: ' + (res.businessTimeZoneId || '-') + ' | Config v' + (res.configVersion || 1);
+        document.getElementById('grpBadge').textContent = g.StatusText;
+        document.getElementById('grpQueueBadge').textContent = 'queue: ' + (g.QueueName || '-');
+        document.getElementById('grpPollerBadge').textContent = g.QueueName === 'continuous' ? ('poller: ' + (g.PollerActive ? 'ACTIVE' : 'INACTIVE')) : 'mode: scheduled';
+
+        document.getElementById('kChild').textContent = g.EnabledChildren + '/' + g.TotalChildren + ' (Run ' + g.RunningChildren + ')';
+        document.getElementById('kProc').textContent = g.TotalProcessed;
+        document.getElementById('kOk').textContent = g.SuccessCount;
+        document.getElementById('kFail').textContent = g.FailedCount;
+        document.getElementById('kPend').textContent = g.PendingCount;
+        document.getElementById('kUnc').textContent = g.UncertainCount;
+        document.getElementById('kLast').textContent = fmt(g.LastExecutionUtc);
+        document.getElementById('kDur').textContent = (g.TotalDurationMs || 0) + ' ms';
+
+        document.getElementById('grpToolbar').innerHTML =
+            '<button type="button" class="btn btn-sm btn-success ga-btn" data-a="start">Start Group</button>'
+            + '<button type="button" class="btn btn-sm btn-warning ga-btn" data-a="pause">Pause</button>'
+            + '<button type="button" class="btn btn-sm ga-btn" data-a="stop">Stop</button>'
+            + '<button type="button" class="btn btn-sm ga-btn" data-a="restart">Restart</button>'
+            + '<button type="button" class="btn btn-sm ga-btn" data-a="' + (g.Enabled ? 'disable' : 'enable') + '">' + (g.Enabled ? 'Disable Group' : 'Enable Group') + '</button>'
+            + '<button type="button" class="btn btn-sm btn-primary ga-btn" data-a="runnow">Run Group Now</button>';
+        Array.prototype.forEach.call(document.querySelectorAll('.ga-btn'), function (b) {
+            b.addEventListener('click', async function () {
+                const r = await SaasUI.apiPost('@Url.Action("GroupAction", "Groups")', { groupId: gk, actionType: b.getAttribute('data-a') });
+                SaasUI.toast(r.message || 'Done', r.ok ? 'success' : 'danger');
+                loadGroup(); loadHist();
+            });
+        });
+
+        document.getElementById('childBody').innerHTML = (g.Children || []).map(function (c) {
+            var pUrl = '@Url.Action("Process", "Groups")?groupId=' + encodeURIComponent(gk) + '&processId=' + encodeURIComponent(c.ProcessKey);
+            var acts = '<button type="button" class="btn btn-xs btn-success pa-btn" data-p="' + SaasUI.esc(c.ProcessKey) + '" data-a="start">Start</button> '
+                + '<button type="button" class="btn btn-xs btn-warning pa-btn" data-p="' + SaasUI.esc(c.ProcessKey) + '" data-a="stop">Stop</button> '
+                + '<button type="button" class="btn btn-xs pa-btn" data-p="' + SaasUI.esc(c.ProcessKey) + '" data-a="restart">Restart</button> '
+                + '<button type="button" class="btn btn-xs pa-btn" data-p="' + SaasUI.esc(c.ProcessKey) + '" data-a="' + (c.Enabled ? 'disable' : 'enable') + '">' + (c.Enabled ? 'Disable' : 'Enable') + '</button> '
+                + '<button type="button" class="btn btn-xs btn-primary pa-btn" data-p="' + SaasUI.esc(c.ProcessKey) + '" data-a="runnow">Run Now</button> '
+                + '<a href="' + pUrl + '" class="btn btn-xs">Details</a>';
+            return '<tr>'
+                + '<td><a href="' + pUrl + '"><strong>' + SaasUI.esc(c.DisplayName) + '</strong></a><div class="mono" style="font-size:11px;color:var(--text-muted);">' + SaasUI.esc(c.ProcessKey) + ' · ' + SaasUI.esc(c.QueueName) + '</div></td>'
+                + '<td>' + (c.Enabled ? '<span class="badge badge-success">Yes</span>' : '<span class="badge badge-neutral">No</span>') + '</td>'
+                + '<td>' + SaasUI.esc(c.StatusText) + '</td>'
+                + '<td style="font-size:12px;">' + SaasUI.esc(c.Mode) + ' · ' + SaasUI.esc(c.ScheduleText) + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(fmt(c.LastStartUtc)) + '</td>'
+                + '<td class="mono">' + c.TotalProcessed + ' (' + c.SuccessCount + '/' + c.FailedCount + '/' + c.UncertainCount + ')</td>'
+                + '<td class="mono">' + (c.LastDurationMs || 0) + ' ms</td>'
+                + '<td style="font-size:11px;color:#b91c1c;">' + SaasUI.esc(c.LastError || '-') + '</td>'
+                + '<td style="white-space:nowrap;">' + acts + '</td>'
+                + '</tr>';
+        }).join('');
+
+        Array.prototype.forEach.call(document.querySelectorAll('.pa-btn'), function (b) {
+            b.addEventListener('click', async function () {
+                const r = await SaasUI.apiPost('@Url.Action("ProcessAction", "Groups")', {
+                    groupId: gk, processId: b.getAttribute('data-p'), actionType: b.getAttribute('data-a')
+                });
+                SaasUI.toast(r.message || 'Done', r.ok ? 'success' : 'danger');
+                loadGroup(); loadHist();
+            });
+        });
+
+        var unusedCfgKeys = { PreferServiceLayer: 1, EnablePrDrafts: 1, MaxWorkers: 1, MainPollIntervalSeconds: 1, MinistryPollIntervalSeconds: 1, SpecialPollIntervalSeconds: 1, MainBatchSize: 1, MinistryBatchSize: 1, SpecialBatchSize: 1 };
+        var keys = Object.keys(loadedSettings).filter(function (k) { return !unusedCfgKeys[k]; });
+        document.getElementById('grpCfgGrid').innerHTML = keys.map(function (k) {
+            var v = loadedSettings[k];
+            if (typeof v === 'boolean') {
+                return '<div><label style="display:flex;align-items:center;gap:8px;font-weight:600;"><input type="checkbox" class="gcfg-in" data-k="' + SaasUI.esc(k) + '" ' + (v ? 'checked' : '') + ' /> ' + SaasUI.esc(k) + '</label></div>';
+            }
+            return '<div><label class="kpi-label">' + SaasUI.esc(k) + '</label><input type="text" class="input input-sm gcfg-in" data-k="' + SaasUI.esc(k) + '" value="' + SaasUI.esc(v == null ? '' : String(v)) + '" /></div>';
+        }).join('');
+    }
+
+    document.getElementById('btnReloadGrpCfg').addEventListener('click', loadGroup);
+    document.getElementById('btnSaveGrpCfg').addEventListener('click', async function () {
+        var payload = {};
+        Array.prototype.forEach.call(document.querySelectorAll('.gcfg-in'), function (el) {
+            var k = el.getAttribute('data-k');
+            if (el.type === 'checkbox') payload[k] = el.checked;
+            else if (typeof loadedSettings[k] === 'number') payload[k] = parseInt(el.value, 10) || 0;
+            else payload[k] = el.value;
+        });
+        const r = await SaasUI.apiPost('@Url.Action("SaveGroupConfig", "Groups")', {
+            groupId: gk, payloadJson: JSON.stringify(payload), reason: document.getElementById('grpCfgReason').value.trim()
+        });
+        SaasUI.toast(r.message || 'Saved', r.ok ? 'success' : 'danger');
+        if (r.ok) loadGroup();
+    });
+
+    async function loadHist() {
+        var qs = 'groupId=' + encodeURIComponent(gk)
+            + '&status=' + encodeURIComponent(document.getElementById('ghStatus').value)
+            + '&triggerType=' + encodeURIComponent(document.getElementById('ghTrig').value)
+            + '&tenant=' + encodeURIComponent(document.getElementById('ghTenant').value.trim())
+            + '&company=' + encodeURIComponent(document.getElementById('ghCompany').value.trim())
+            + '&executionId=' + encodeURIComponent(document.getElementById('ghExec').value.trim())
+            + '&fromDate=' + encodeURIComponent(document.getElementById('ghFrom').value)
+            + '&toDate=' + encodeURIComponent(document.getElementById('ghTo').value);
+        const res = await SaasUI.apiGet('@Url.Action("ExecutionHistory", "Groups")?' + qs);
+        const rows = (res && res.rows) ? res.rows : [];
+        document.getElementById('ghBody').innerHTML = rows.length ? rows.map(function (h) {
+            return '<tr class="gh-row" data-exec="' + SaasUI.esc(h.ExecutionId) + '" style="cursor:pointer;" title="Click to view execution &amp; log correlation"><td class="mono" style="color:var(--primary);text-decoration:underline;">' + SaasUI.esc(h.ExecutionId) + '</td><td>' + SaasUI.esc(h.ProcessKey || h.Module) + '</td><td>' + SaasUI.esc(h.TriggerType || '-') + '</td>'
+                + '<td class="mono">' + SaasUI.esc(h.TenantId) + ' / ' + SaasUI.esc(h.CompanyDb) + '</td>'
+                + '<td class="mono">' + SaasUI.esc(h.DocumentNumber) + '</td><td>' + SaasUI.esc(h.Status) + '</td>'
+                + '<td class="mono">' + (h.DurationMs || 0) + ' ms</td><td class="mono">' + SaasUI.esc(h.SapDocEntry || '-') + '</td>'
+                + '<td style="font-size:11px;">' + SaasUI.esc(h.ErrorDetails || h.RecoveryStatus || '-') + '</td></tr>';
+        }).join('') : '<tr><td colspan="9" style="color:var(--text-muted);">No execution history yet.</td></tr>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('.gh-row'), function (tr) {
+            tr.addEventListener('click', function () { openExecDetails(tr.getAttribute('data-exec')); });
+        });
+
+        const rRes = await SaasUI.apiGet('@Url.Action("RecordHistory", "Groups")?groupId=' + encodeURIComponent(gk));
+        const recs = (rRes && rRes.rows) ? rRes.rows : [];
+        document.getElementById('grBody').innerHTML = recs.length ? recs.map(function (r) {
+            return '<tr><td>' + SaasUI.esc(r.ProcessKey || r.Module) + '</td><td class="mono">' + SaasUI.esc(r.DocumentNumber) + '</td><td>' + SaasUI.esc(r.DocumentType) + '</td>'
+                + '<td class="mono">' + SaasUI.esc(r.SapDocEntry || '-') + '</td><td class="mono">' + SaasUI.esc(r.SapDocNum || '-') + '</td>'
+                + '<td class="mono">' + SaasUI.esc(r.TenantId) + '</td><td>' + SaasUI.esc(r.Status) + '</td><td class="mono">' + (r.AttemptCount || 1) + '</td>'
+                + '<td style="font-size:11px;">' + SaasUI.esc(r.ErrorDetails || r.SapResponse || '-') + '</td></tr>';
+        }).join('') : '<tr><td colspan="9" style="color:var(--text-muted);">No record history yet.</td></tr>';
+
+        const errs = recs.filter(function (x) { return x.Status === 'FAILED' || x.Status === 'UNCERTAIN'; });
+        document.getElementById('geBody').innerHTML = errs.length ? errs.map(function (e) {
+            var btn = e.Status === 'UNCERTAIN'
+                ? '<button type="button" class="btn btn-xs btn-warning rec-recon" data-id="' + SaasUI.esc(e.Id) + '">Reconcile</button>'
+                : '<button type="button" class="btn btn-xs btn-primary rec-retry" data-id="' + SaasUI.esc(e.Id) + '">Retry</button>';
+            return '<tr><td>' + SaasUI.esc(e.ProcessKey || e.Module) + '</td><td class="mono">' + SaasUI.esc(e.DocumentNumber) + '</td><td>' + SaasUI.esc(e.Status) + '</td><td>' + SaasUI.esc(e.ErrorCategory || '-') + '</td><td style="font-size:11px;">' + SaasUI.esc(e.ErrorDetails || '-') + '</td><td>' + btn + '</td></tr>';
+        }).join('') : '<tr><td colspan="6" style="color:var(--text-muted);">No errors or uncertain transactions.</td></tr>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('.rec-retry'), function (b) {
+            b.addEventListener('click', async function () {
+                const rr = await SaasUI.apiPost('@Url.Action("RetryRecord", "Groups")', { recordId: b.getAttribute('data-id') });
+                SaasUI.toast(rr.message || 'Done', rr.ok ? 'success' : 'danger');
+            });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('.rec-recon'), function (b) {
+            b.addEventListener('click', async function () {
+                const rr = await SaasUI.apiPost('@Url.Action("ReconcileRecord", "Groups")', { recordId: b.getAttribute('data-id') });
+                SaasUI.toast(rr.message || 'Done', rr.ok ? 'success' : 'danger');
+                loadHist();
+            });
+        });
+    }
+
+    async function openExecDetails(execId) {
+        if (!execId) return;
+        const d = await SaasUI.apiGet('@Url.Action("ExecutionDetails", "Groups")?groupId=' + encodeURIComponent(gk) + '&executionId=' + encodeURIComponent(execId));
+        if (!d || !d.ok) { SaasUI.toast((d && d.error) || 'Could not load execution details', 'danger'); return; }
+        var j = d.job || {};
+        var html = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:12px;font-size:12px;">'
+            + '<div><strong>Execution ID:</strong> <span class="mono">' + SaasUI.esc(d.executionId) + '</span></div>'
+            + '<div><strong>Process:</strong> ' + SaasUI.esc(j.ProcessKey || j.Module || '-') + '</div>'
+            + '<div><strong>Status:</strong> ' + SaasUI.esc(j.Status || '-') + '</div>'
+            + '<div><strong>Tenant:</strong> <span class="mono">' + SaasUI.esc(j.TenantId || '-') + ' / ' + SaasUI.esc(j.CompanyDb || '-') + '</span></div>'
+            + '<div><strong>Duration:</strong> <span class="mono">' + (j.DurationMs || 0) + ' ms</span></div>'
+            + '<div><strong>Start (UTC):</strong> <span class="mono">' + fmt(j.StartUtc) + '</span></div>'
+            + '</div>';
+        if (d.methods && d.methods.length) {
+            html += '<h4 style="margin:10px 0 6px;">Method-Wise Results (' + d.methods.length + ')</h4>'
+                + '<div class="table-wrap" style="max-height:150px;overflow:auto;"><table class="saas-table"><thead><tr><th>Method</th><th>Status</th><th>Duration</th><th>Processed / OK / Fail</th><th>Error</th></tr></thead><tbody>'
+                + d.methods.map(function (m) {
+                    return '<tr><td>' + SaasUI.esc(m.MethodName) + '</td><td>' + SaasUI.esc(m.Status) + '</td><td class="mono">' + (m.DurationMs || 0) + ' ms</td><td class="mono">' + (m.ProcessedCount || 0) + ' / ' + (m.SuccessCount || 0) + ' / ' + (m.FailedCount || 0) + '</td><td style="font-size:11px;">' + SaasUI.esc(m.ErrorDetails || '-') + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        if (d.records && d.records.length) {
+            html += '<h4 style="margin:10px 0 6px;">Record Results (' + d.records.length + ')</h4>'
+                + '<div class="table-wrap" style="max-height:160px;overflow:auto;"><table class="saas-table"><thead><tr><th>Doc No</th><th>SAP DocEntry</th><th>Status</th><th>Error / Response</th></tr></thead><tbody>'
+                + d.records.map(function (r) {
+                    return '<tr><td class="mono">' + SaasUI.esc(r.DocumentNumber) + '</td><td class="mono">' + SaasUI.esc(r.SapDocEntry || '-') + '</td><td>' + SaasUI.esc(r.Status) + '</td><td style="font-size:11px;">' + SaasUI.esc(r.ErrorDetails || r.SapResponse || '-') + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        var logs = d.logs || [];
+        html += '<h4 style="margin:10px 0 6px;">Execution-Linked Logs (' + logs.length + ')</h4>'
+            + '<pre style="max-height:200px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;font-size:11px;">'
+            + SaasUI.esc(logs.length ? logs.map(function (l) { return l.RawLine || (l.Timestamp + ' | ' + l.Level + ' | ' + l.Message); }).join('\n') : 'No correlated log lines found for this execution ID.')
+            + '</pre>';
+        SaasUI.openModal('Execution Details: ' + d.executionId, html);
+    }
+
+    var glPage = 1, glTotal = 0, glPrevTotal = null, glTimer = null, glEntries = [], glAvailDates = [], glDatesLoaded = false;
+    async function loadAvailLogDates() {
+        if (glDatesLoaded) return;
+        glDatesLoaded = true;
+        const r = await SaasUI.apiGet('@Url.Action("AvailableLogDates", "Groups")?groupId=' + encodeURIComponent(gk) + '&processId=' + encodeURIComponent(firstProcessKey || ''));
+        glAvailDates = (r && r.dates) ? r.dates : [];
+        var years = [];
+        glAvailDates.forEach(function (d) { if (years.indexOf(d.Year) < 0) years.push(d.Year); });
+        document.getElementById('glYear').innerHTML = '<option value="">All Years</option>' + years.map(function (y) { return '<option value="' + y + '">' + y + '</option>'; }).join('');
+        refreshMonthAndDateDropdowns();
+    }
+    function refreshMonthAndDateDropdowns() {
+        var y = document.getElementById('glYear').value;
+        var months = [];
+        glAvailDates.filter(function (d) { return !y || d.Year === y; }).forEach(function (d) { if (months.indexOf(d.Month) < 0) months.push(d.Month); });
+        var curM = document.getElementById('glMonth').value;
+        document.getElementById('glMonth').innerHTML = '<option value="">All Months</option>' + months.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('');
+        if (months.indexOf(curM) >= 0) document.getElementById('glMonth').value = curM;
+        var m = document.getElementById('glMonth').value;
+        var dates = glAvailDates.filter(function (d) { return (!y || d.Year === y) && (!m || d.Month === m); });
+        document.getElementById('glDatePick').innerHTML = '<option value="">Recent Dates</option>' + dates.map(function (d) {
+            return '<option value="' + d.Date + '">' + d.Date + (d.HasErrorLog ? ' (!)' : '') + '</option>';
+        }).join('');
+    }
+    function buildLogQs(includePaging, forceErrorsOnly) {
+        var errOnly = forceErrorsOnly ? true : document.getElementById('glErrOnly').checked;
+        var qs = 'groupId=' + encodeURIComponent(gk)
+            + '&processId=' + encodeURIComponent(firstProcessKey || '')
+            + '&level=' + encodeURIComponent(document.getElementById('glLevel').value)
+            + '&errorsOnly=' + (errOnly ? 'true' : 'false')
+            + '&method=' + encodeURIComponent(document.getElementById('glMethod').value.trim())
+            + '&executionId=' + encodeURIComponent(document.getElementById('glExec').value.trim())
+            + '&tenant=' + encodeURIComponent(document.getElementById('glTenant').value.trim())
+            + '&environment=' + encodeURIComponent(document.getElementById('glEnv').value)
+            + '&recordId=' + encodeURIComponent(document.getElementById('glRecord').value.trim())
+            + '&query=' + encodeURIComponent(document.getElementById('glQuery').value.trim())
+            + '&fromDate=' + encodeURIComponent(document.getElementById('glFrom').value)
+            + '&toDate=' + encodeURIComponent(document.getElementById('glTo').value)
+            + '&fromTime=' + encodeURIComponent(document.getElementById('glFromTime').value)
+            + '&toTime=' + encodeURIComponent(document.getElementById('glToTime').value)
+            + '&sortAsc=' + (document.getElementById('glSort').value === 'asc' ? 'true' : 'false');
+        if (includePaging) {
+            qs += '&page=' + glPage + '&pageSize=' + encodeURIComponent(document.getElementById('glPageSize').value);
+        }
+        return qs;
+    }
+
+    function levelBadge(lvl) {
+        var c = lvl === 'ERROR' ? '#dc2626' : (lvl === 'WARNING' || lvl === 'WARN' ? '#d97706' : '#0284c7');
+        return '<span style="font-weight:700;color:' + c + ';">' + SaasUI.esc(lvl || 'INFO') + '</span>';
+    }
+
+    async function loadLogs() {
+        loadAvailLogDates();
+        document.getElementById('btnGlDownload').href = '@Url.Action("DownloadProcessLogs", "Groups")?' + buildLogQs(false, false);
+        document.getElementById('btnGlDownloadErr').href = '@Url.Action("DownloadProcessLogs", "Groups")?' + buildLogQs(false, true);
+        const res = await SaasUI.apiGet('@Url.Action("ProcessLogs", "Groups")?' + buildLogQs(true, false));
+        if (!res || !res.ok) {
+            document.getElementById('glBody').innerHTML = '<tr><td colspan="8" style="color:#b91c1c;">' + SaasUI.esc((res && res.error) || 'Failed to load logs') + '</td></tr>';
+            return;
+        }
+        var newDelta = (glPrevTotal !== null && res.total > glPrevTotal) ? (' · New: +' + (res.total - glPrevTotal)) : '';
+        glPrevTotal = res.total || 0;
+        glTotal = res.total || 0;
+        glEntries = res.entries || [];
+        var ps = res.pageSize || 50;
+        var maxPg = Math.max(1, Math.ceil(glTotal / ps));
+        document.getElementById('glMeta').textContent = 'Area: ' + (res.area || '-') + ' (' + (res.logRoot || '') + ') · Matched: ' + glTotal + newDelta + ' · Latest: ' + (res.latestTimestamp || 'None');
+        document.getElementById('glRefreshInfo').textContent = 'Live: ' + (glTimer ? 'ON' : 'OFF') + ' · Last refresh: ' + fmt(res.lastRefreshUtc);
+        document.getElementById('glPageInfo').textContent = 'Page ' + glPage + ' of ' + maxPg + ' (' + glTotal + ' total)';
+        document.getElementById('btnGlPrev').disabled = glPage <= 1;
+        document.getElementById('btnGlNext').disabled = glPage >= maxPg;
+
+        document.getElementById('glBody').innerHTML = glEntries.length ? glEntries.map(function (e, idx) {
+            return '<tr>'
+                + '<td class="mono" style="white-space:nowrap;font-size:11px;">' + SaasUI.esc(e.Timestamp || '-') + '</td>'
+                + '<td>' + levelBadge(e.Level) + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(e.Method || e.Stage || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(e.ExecutionId || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(e.Tenant || e.Company || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(e.RecordId || '-') + '</td>'
+                + '<td style="font-size:12px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + SaasUI.esc(e.Message || '') + '">' + SaasUI.esc(e.Message || '') + '</td>'
+                + '<td><button type="button" class="btn btn-xs gl-det" data-idx="' + idx + '">View</button></td>'
+                + '</tr>';
+        }).join('') : '<tr><td colspan="8" style="color:var(--text-muted);">No matching log lines found for this workload.</td></tr>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('.gl-det'), function (btn) {
+            btn.addEventListener('click', function () {
+                var e = glEntries[parseInt(btn.getAttribute('data-idx'), 10)];
+                if (!e) return;
+                var raw = e.RawLine || e.Message || '';
+                var msgText = e.Message || '';
+                var exSplit = msgText.split(' | Exception: ');
+                var mainMsg = exSplit[0] || msgText;
+                var exText = exSplit.length > 1 ? exSplit.slice(1).join(' | Exception: ') : '';
+                var body = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;margin-bottom:10px;font-size:12px;">'
+                    + '<div><strong>Timestamp:</strong> <span class="mono">' + SaasUI.esc(e.Timestamp || '-') + '</span></div>'
+                    + '<div><strong>Level:</strong> ' + levelBadge(e.Level) + '</div>'
+                    + '<div><strong>Area:</strong> <span class="mono">' + SaasUI.esc(e.Process || '-') + '</span></div>'
+                    + '<div><strong>Method / Stage:</strong> <span class="mono">' + SaasUI.esc(e.Method || e.Stage || '-') + '</span></div>'
+                    + '<div><strong>Execution ID:</strong> <span class="mono">' + SaasUI.esc(e.ExecutionId || '-') + '</span></div>'
+                    + '<div><strong>Tenant:</strong> <span class="mono">' + SaasUI.esc(e.Tenant || '-') + '</span></div>'
+                    + '<div><strong>Record ID:</strong> <span class="mono">' + SaasUI.esc(e.RecordId || '-') + '</span></div>'
+                    + '<div><strong>File:</strong> <span class="mono">' + SaasUI.esc(e.FileName || '-') + ' #' + (e.LineNumber || 0) + '</span></div>'
+                    + '</div>'
+                    + '<pre style="max-height:300px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;font-size:12px;white-space:pre-wrap;word-break:break-word;">' + SaasUI.esc(raw) + '</pre>';
+                var footer = '<button type="button" class="btn btn-primary btn-sm" id="btnCopyLogMsg">Copy Message</button> '
+                    + (exText ? '<button type="button" class="btn btn-sm" id="btnCopyLogEx">Copy Exception</button> ' : '')
+                    + '<button type="button" class="btn btn-sm" id="btnCopyLogLine">Copy Raw / Stack</button> '
+                    + '<button type="button" class="btn btn-sm" onclick="SaasUI.closeModal()">Close</button>';
+                SaasUI.openModal('Log Entry Details', body, footer);
+                var cmsg = document.getElementById('btnCopyLogMsg');
+                if (cmsg) cmsg.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(mainMsg); SaasUI.toast('Copied message', 'success'); });
+                var cex = document.getElementById('btnCopyLogEx');
+                if (cex) cex.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(exText); SaasUI.toast('Copied exception', 'success'); });
+                var cbtn = document.getElementById('btnCopyLogLine');
+                if (cbtn) cbtn.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(raw); SaasUI.toast('Copied raw log', 'success'); });
+            });
+        });
+    }
+
+    document.getElementById('glYear').addEventListener('change', refreshMonthAndDateDropdowns);
+    document.getElementById('glMonth').addEventListener('change', refreshMonthAndDateDropdowns);
+    document.getElementById('glDatePick').addEventListener('change', function () {
+        if (this.value) {
+            document.getElementById('glFrom').value = this.value;
+            document.getElementById('glTo').value = this.value;
+        }
+        glPage = 1; loadLogs();
+    });
+    document.getElementById('btnGlFilter').addEventListener('click', function () { glPage = 1; loadLogs(); });
+    document.getElementById('btnGlClear').addEventListener('click', function () {
+        ['glYear', 'glMonth', 'glDatePick', 'glFromTime', 'glToTime', 'glEnv', 'glLevel', 'glMethod', 'glExec', 'glTenant', 'glRecord', 'glQuery', 'glFrom', 'glTo'].forEach(function (id) { document.getElementById(id).value = ''; });
+        document.getElementById('glErrOnly').checked = false;
+        document.getElementById('glSort').value = 'desc';
+        glPrevTotal = null; glPage = 1; loadLogs();
+    });
+    document.getElementById('btnGlPrev').addEventListener('click', function () { if (glPage > 1) { glPage--; loadLogs(); } });
+    document.getElementById('btnGlNext').addEventListener('click', function () { glPage++; loadLogs(); });
+    document.getElementById('glAuto').addEventListener('change', function () {
+        if (glTimer) { clearInterval(glTimer); glTimer = null; }
+        var ms = parseInt(this.value, 10) || 0;
+        if (ms > 0) glTimer = setInterval(loadLogs, ms);
+    });
+
+    var gpPage = 1, gpErrOnly = false, gpEntries = [];
+    async function loadPostingLogs(isCheckNow) {
+        var qs = 'groupId=' + encodeURIComponent(gk)
+            + '&processId=' + encodeURIComponent(firstProcessKey || '')
+            + '&errorsOnly=' + (gpErrOnly ? 'true' : 'false')
+            + '&executionId=' + encodeURIComponent(document.getElementById('gpExec').value.trim())
+            + '&status=' + encodeURIComponent(document.getElementById('gpStatus').value)
+            + '&query=' + encodeURIComponent(document.getElementById('gpQuery').value.trim())
+            + '&fromDate=' + encodeURIComponent(document.getElementById('gpFrom').value)
+            + '&toDate=' + encodeURIComponent(document.getElementById('gpTo').value)
+            + '&page=' + gpPage + '&pageSize=50';
+        const res = await SaasUI.apiGet('@Url.Action("PostingLogs", "Groups")?' + qs);
+        if (!res || !res.ok) {
+            document.getElementById('gpBody').innerHTML = '<tr><td colspan="14" style="color:#b91c1c;">' + SaasUI.esc((res && res.error) || 'Failed to load posting logs') + '</td></tr>';
+            return;
+        }
+        if (isCheckNow) {
+            await loadGroup();
+            await loadHist();
+            SaasUI.toast('Read-only status & posting log check completed', 'success');
+        }
+        gpEntries = res.entries || [];
+        var maxPg = Math.max(1, Math.ceil((res.total || 0) / (res.pageSize || 50)));
+        document.getElementById('gpMeta').textContent = 'Area: ' + (res.area || '-') + ' · Mode: ' + (gpErrOnly ? 'Errors Only' : 'All Posting') + ' · Total: ' + (res.total || 0) + ' · Errors: ' + (res.errorCount || 0) + ' · Latest: ' + (res.latestTimestamp || 'None');
+        document.getElementById('gpChecked').textContent = 'Last Checked (UTC): ' + SaasUI.esc(res.lastCheckedUtc || '-');
+        document.getElementById('gpPageInfo').textContent = 'Page ' + gpPage + ' of ' + maxPg + ' (' + (res.total || 0) + ' total)';
+        document.getElementById('btnGpPrev').disabled = gpPage <= 1;
+        document.getElementById('btnGpNext').disabled = gpPage >= maxPg;
+
+        document.getElementById('gpBody').innerHTML = gpEntries.length ? gpEntries.map(function (p, idx) {
+            var stColor = (p.Status === 'FAILED' || p.Status === 'ERROR') ? '#dc2626' : (p.Status === 'UNCERTAIN' || p.Status === 'RECONCILIATION_REQUIRED' || p.Status === 'RETRYING' ? '#d97706' : '#16a34a');
+            return '<tr>'
+                + '<td class="mono" style="white-space:nowrap;font-size:11px;">' + SaasUI.esc(p.Timestamp || '-') + '</td>'
+                + '<td>' + SaasUI.esc(p.Process || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.PostingType || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.ExecutionId || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.JobId || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.Method || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc(p.DocumentNumber || p.SourceId || '-') + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc((p.SapObjectType || '-') + ' / ' + (p.SapDocEntry || '-') + ' / ' + (p.SapDocNum || '-')) + '</td>'
+                + '<td class="mono" style="font-size:11px;">' + SaasUI.esc((p.Tenant || '-') + ' / ' + (p.Company || '-')) + '</td>'
+                + '<td style="font-weight:700;color:' + stColor + ';">' + SaasUI.esc(p.Status || '-') + '</td>'
+                + '<td class="mono">' + (p.Attempt || 1) + '</td>'
+                + '<td class="mono">' + (p.DurationMs || 0) + ' ms</td>'
+                + '<td style="font-size:11px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + SaasUI.esc(p.Error || p.Response || '') + '">' + SaasUI.esc(p.Error || p.Response || '-') + '</td>'
+                + '<td><button type="button" class="btn btn-xs gp-det" data-idx="' + idx + '">Details</button></td>'
+                + '</tr>';
+        }).join('') : '<tr><td colspan="14" style="color:var(--text-muted);">No posting activity found for this workload.</td></tr>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('.gp-det'), function (btn) {
+            btn.addEventListener('click', function () {
+                var p = gpEntries[parseInt(btn.getAttribute('data-idx'), 10)];
+                if (!p) return;
+                var errTxt = p.Error || p.ExceptionDetail || '';
+                var body = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;margin-bottom:10px;font-size:12px;">'
+                    + '<div><strong>Timestamp:</strong> <span class="mono">' + SaasUI.esc(p.Timestamp || '-') + '</span></div>'
+                    + '<div><strong>Process:</strong> ' + SaasUI.esc(p.Process || '-') + '</div>'
+                    + '<div><strong>Status:</strong> ' + SaasUI.esc(p.Status || '-') + '</div>'
+                    + '<div><strong>Execution ID:</strong> <span class="mono">' + SaasUI.esc(p.ExecutionId || '-') + '</span></div>'
+                    + '<div><strong>Method:</strong> <span class="mono">' + SaasUI.esc(p.Method || '-') + '</span></div>'
+                    + '<div><strong>Source / Doc No:</strong> <span class="mono">' + SaasUI.esc(p.DocumentNumber || p.SourceId || '-') + '</span></div>'
+                    + '<div><strong>SAP Obj / Entry / Num:</strong> <span class="mono">' + SaasUI.esc((p.SapObjectType || '-') + ' / ' + (p.SapDocEntry || '-') + ' / ' + (p.SapDocNum || '-')) + '</span></div>'
+                    + '<div><strong>Attempt / Recovery:</strong> ' + (p.Attempt || 1) + ' · ' + SaasUI.esc(p.RecoveryStatus || '-') + '</div>'
+                    + '</div>'
+                    + (p.Response ? '<div style="margin-bottom:6px;font-size:12px;"><strong>SAP Response:</strong> ' + SaasUI.esc(p.Response) + '</div>' : '')
+                    + '<pre style="max-height:260px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;font-size:12px;white-space:pre-wrap;word-break:break-word;">' + SaasUI.esc(errTxt || p.Response || 'No error details.') + '</pre>';
+                var footer = (p.ExecutionId ? '<button type="button" class="btn btn-primary btn-sm" id="btnGpExecLink">View Execution</button> ' : '')
+                    + (errTxt ? '<button type="button" class="btn btn-sm" id="btnGpCopyErr">Copy Error</button> ' : '')
+                    + '<button type="button" class="btn btn-sm" onclick="SaasUI.closeModal()">Close</button>';
+                SaasUI.openModal('Posting Entry Details', body, footer);
+                var exBtn = document.getElementById('btnGpExecLink');
+                if (exBtn) exBtn.addEventListener('click', function () { openExecDetails(p.ExecutionId); });
+                var cpBtn = document.getElementById('btnGpCopyErr');
+                if (cpBtn) cpBtn.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(errTxt); SaasUI.toast('Copied error details', 'success'); });
+            });
+        });
+    }
+
+    document.getElementById('btnGpModeAll').addEventListener('click', function () {
+        gpErrOnly = false; gpPage = 1;
+        this.classList.add('btn-primary'); document.getElementById('btnGpModeErr').classList.remove('btn-primary');
+        loadPostingLogs(false);
+    });
+    document.getElementById('btnGpModeErr').addEventListener('click', function () {
+        gpErrOnly = true; gpPage = 1;
+        this.classList.add('btn-primary'); document.getElementById('btnGpModeAll').classList.remove('btn-primary');
+        loadPostingLogs(false);
+    });
+    document.getElementById('btnGpRefresh').addEventListener('click', function () { loadPostingLogs(false); });
+    document.getElementById('btnGpCheckNow').addEventListener('click', function () { loadPostingLogs(true); });
+    document.getElementById('btnGpPrev').addEventListener('click', function () { if (gpPage > 1) { gpPage--; loadPostingLogs(false); } });
+    document.getElementById('btnGpNext').addEventListener('click', function () { gpPage++; loadPostingLogs(false); });
+
+    document.getElementById('btnGhFilter').addEventListener('click', loadHist);
+    loadGroup(); loadHist();
+})();
+</script>
+}
