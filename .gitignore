@@ -367,3 +367,9 @@ HangfireTemplate/App_Data/email_config.json
 HangfireTemplate/App_Data/email_history.json
 HangfireTemplate/App_Data/email_dedup.json
 HangfireTemplate/App_Data/watchdog_*.key
+
+# Local runtime & backup config files
+HangfireTemplate/App_Data/central_config.json
+HangfireTemplate/App_Data/TEST/
+HangfireTemplate/Web.config.bak_*
+

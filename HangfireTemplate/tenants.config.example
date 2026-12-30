@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  TWO-ENVIRONMENT CONFIGURATION TEMPLATE (tenants.config.example): Strictly TEST and LIVE.
+  Copy to tenants.config and replace CHANGE_ME placeholders with environment-specific credentials.
+-->
+<tenants>
+	<tenant id="TEST"
+			enabled="true"
+			companyDb="TEST"
+			hanaConnection="Driver={HDBODBC};UID=SYSTEM;PWD=CHANGE_ME;SERVERNODE=CHANGE_ME:30015;CS={TEST}"
+			serviceLayerUrl="https://CHANGE_ME:50000/b1s/v1/"
+			sapUser="CHANGE_ME"
+			sapPassword="CHANGE_ME"
+			docTypeCode="AP"
+			arSyncEnabled="false"
+			lookbackDays="90"
+			batchSize="50"
+			timeoutMinutes="4"
+			udoEndpoint="TNX_INV_UDO"
+			childCollection="TNX_INV_DTLCollection"
+			setProcStatus="false" />
+
+	<tenant id="LIVE"
+			enabled="false"
+			companyDb="LIVE_COMPANY_DB"
+			hanaConnection="Server=CHANGE_ME:30015;UserName=SYSTEM;Password=CHANGE_ME;CurrentSchema=LIVE_COMPANY_DB;"
+			serviceLayerUrl="https://CHANGE_ME:50000/b1s/v1/"
+			sapUser="CHANGE_ME"
+			sapPassword="CHANGE_ME"
+			docTypeCode="AP"
+			arSyncEnabled="false"
+			lookbackDays="30"
+			batchSize="50"
+			timeoutMinutes="4"
+			udoEndpoint="TNX_INV_UDO"
+			childCollection="TNX_INV_DTLCollection"
+			setProcStatus="false" />
+</tenants>
